@@ -105,7 +105,7 @@ function renderCriteriaBreakdown(team, game) {
   const item = key(team, game)
   if (!item) return '<span class="criterion-pending">Awaiting score</span>'
   const values = criteriaValues(item, game)
-  return `<div class="criteria-detail">${gameFormat(game).map((criterion) => {
+  return `<div class="criteria-detail" style="--criteria-count:${gameFormat(game).length}">${gameFormat(game).map((criterion) => {
     const value = Number(values[criterion.id] || 0)
     return `<span class="criterion-pill"><span>${esc(criterion.label)}</span><b>${value} / ${criterion.max}</b></span>`
   }).join('')}</div>`
@@ -132,6 +132,7 @@ function drawDisplay() {
   $('#ranking-banner').classList.toggle('hidden', state.ranked)
   $('#scores-heading').textContent = activeGame ? `${games[activeGame].toUpperCase()} · MARKS` : 'ROUND SCORES'
   $('#total-heading').textContent = activeGame ? 'ROUND TOTAL' : 'TOTAL'
+  $('.board-section').classList.toggle('is-round-view', Boolean(activeGame))
 
   let data = standings()
   if (!state.ranked) data = data.sort((a, b) => a.team - b.team)

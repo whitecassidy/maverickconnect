@@ -879,3 +879,111 @@
     gap: 3px;
   }
 }
+
+.projector-display .board-section.is-round-view .list-head,
+.projector-display .board-section.is-round-view .team-row {
+  grid-template-columns: minmax(76px, .95fr) minmax(0, 2.2fr) 76px;
+}
+
+.projector-display .board-section.is-round-view .list-head {
+  gap: 8px;
+}
+
+.projector-display .board-section.is-round-view .leaderboard {
+  grid-template-rows: repeat(var(--board-rows, 15), minmax(42px, 1fr));
+}
+
+.projector-display .board-section.is-round-view .team-row {
+  min-height: 42px;
+  gap: 9px;
+}
+
+.projector-display .board-section.is-round-view .team-identity,
+.projector-display .board-section.is-round-view .team-scores {
+  min-width: 0;
+}
+
+.projector-display .board-section.is-round-view .team-identity b {
+  max-width: none;
+}
+
+.projector-display .board-section.is-round-view .team-scores.is-round .criteria-detail {
+  display: grid;
+  grid-template-columns: repeat(var(--criteria-count, 3), minmax(0, 1fr));
+  gap: 5px;
+  margin: 0;
+}
+
+.projector-display .board-section.is-round-view .criterion-pill {
+  display: flex;
+  min-width: 0;
+  min-height: 32px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  background: #eaf0e7;
+  color: #63766a;
+}
+
+.projector-display .board-section.is-round-view .criterion-pill span {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  font-size: 7px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projector-display .board-section.is-round-view .criterion-pill b {
+  max-width: 100%;
+  flex: 0 0 auto;
+  color: #254d47;
+  font: 9px/1 var(--mono);
+  white-space: nowrap;
+}
+
+.projector-display .board-section.is-round-view .team-scores.is-round .team-progress {
+  margin-top: 4px;
+}
+
+@media (max-width: 760px) {
+  .projector-display .board-section.is-round-view .list-head,
+  .projector-display .board-section.is-round-view .team-row {
+    grid-template-columns: minmax(68px, .8fr) minmax(0, 2.4fr) 56px;
+    gap: 6px;
+    padding-right: 7px;
+    padding-left: 7px;
+  }
+
+  .projector-display .board-section.is-round-view .leaderboard {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: minmax(46px, auto);
+  }
+
+  .projector-display .board-section.is-round-view .team-row {
+    min-height: 46px;
+  }
+
+  .projector-display .board-section.is-round-view .team-scores.is-round .criteria-detail {
+    gap: 4px;
+  }
+
+  .projector-display .board-section.is-round-view .criterion-pill {
+    min-height: 32px;
+    padding: 4px;
+  }
+
+  .projector-display .board-section.is-round-view .criterion-pill span {
+    font-size: 7px;
+  }
+
+  .projector-display .board-section.is-round-view .criterion-pill b {
+    font-size: 9px;
+  }
+}
