@@ -10,7 +10,7 @@ const defaultFormats = {
     { id: 'correct-final-code', label: 'Correct Final Code', max: 40 },
     { id: 'rule-compliance', label: 'Rule Compliance', max: 20 },
   ],
-  3: [{ id: 'score-awarded', label: 'Points Awarded', max: 100 }],
+  3: [{ id: 'score-awarded', label: 'Points Awarded', max: 200 }],
 }
 
 let state = null
@@ -23,6 +23,8 @@ let formatGame = 1
 let formatDraft = null
 let displayHistory = null
 let displayHistoryView = null
+let revealTopTen = false
+let momentTimer = null
 
 const $ = (selector) => document.querySelector(selector)
 const $$ = (selector) => [...document.querySelectorAll(selector)]
@@ -41,7 +43,9 @@ const coordinatorOptions = (selected = '') => {
   const prompt = coordinators.length ? 'Select your name' : 'No coordinator names available'
   return `<option value="" disabled ${selectedName ? '' : 'selected'}>${prompt}</option>${coordinators.map((coordinator) => `<option value="${esc(coordinator)}"${coordinator === selectedName ? ' selected' : ''}>${esc(coordinator)}</option>`).join('')}`
 }
-const maximum = (game) => game === 0 ? 300 : gameFormat(game).reduce((sum, criterion) => sum + criterion.max, 0)
+const maximum = (game) => game === 0
+  ? [1, 2, 3].reduce((sum, round) => sum + gameFormat(round).reduce((roundTotal, criterion) => roundTotal + criterion.max, 0), 0)
+  : gameFormat(game).reduce((sum, criterion) => sum + criterion.max, 0)
 const name = (team) => state.names[team] || `Team ${team}`
 const teamIcon = (team) => ['✦', '✧', '◆', '◇', '●', '○', '■', '□', '▲', '△', '▼', '▽', '⬟', '⬢', '⬡', '⬠', '⬣', '⬤', '◈', '◉', '⊙', '⊚', '⊕', '⊗', '⊛', '⌖', '⌘', '✣', '✳', '✴'][(team - 1) % 30]
 const fmtAgo = (at) => {
@@ -122,6 +126,7 @@ function drawDisplay() {
   }
 
   $('#team-count').textContent = state.teams
+  $('.tab-count').textContent = maximum(0)
   $('#scores-in').textContent = `${state.scores.length} / ${state.teams * 3}`
   $('#score-progress').style.width = `${Math.min(100, state.scores.length / (state.teams * 3) * 100)}%`
   $('#ranking-banner').classList.toggle('hidden', state.ranked)
@@ -141,6 +146,11 @@ function drawDisplay() {
   }
 
   const list = $('#leaderboard')
+  const columns = window.matchMedia('(max-width: 760px)').matches
+    ? Math.max(1, Math.floor(window.innerWidth / 180))
+    : Math.max(1, Math.min(Math.ceil(state.teams / 10), Math.floor(window.innerWidth / 300)))
+  list.style.setProperty('--board-columns', columns)
+  list.style.setProperty('--board-rows', Math.ceil(state.teams / columns))
   list.innerHTML = data.map((item, index) => {
     const rank = item.score === null ? '—' : index && item.score === data[index - 1].score ? data[index - 1].rank : index + 1
     item.rank = rank
@@ -156,10 +166,16 @@ function drawDisplay() {
     const scoreContent = activeGame
       ? renderCriteriaBreakdown(item.team, activeGame)
       : `<div class="score-chips">${scoreChips(item.team)}</div>`
-    return `<article class="team-row${motionClass}" data-team="${item.team}" style="--row-index:${Math.min(index, 12)}"><div class="team-identity"><span class="rank-number ${rank <= 3 && state.ranked ? 'rank-top' : ''}">${state.ranked ? rank : String(item.team).padStart(2, '0')}</span><span class="team-avatar" aria-hidden="true">${teamIcon(item.team)}</span><span><b>${esc(name(item.team))}</b></span></div><div class="team-scores ${activeGame ? 'is-round' : ''}">${scoreContent}<div class="team-progress"><span style="width:${Math.min(100, (item.score || 0) / max * 100)}%"></span></div></div><strong class="team-total ${item.score === null ? 'muted' : ''}">${item.score === null ? '—' : item.score}<small> / ${max}</small></strong></article>`
+    const revealClass = state.ranked && Number(rank) <= 10 ? ` reveal-rank reveal-${Number(rank)}` : ''
+    return `<article class="team-row${motionClass}${revealClass}" data-team="${item.team}" style="--row-index:${Math.min(index, 12)}"><div class="team-identity"><span class="rank-number ${rank <= 3 && state.ranked ? 'rank-top' : ''}">${state.ranked ? rank : String(item.team).padStart(2, '0')}</span><span class="team-avatar" aria-hidden="true">${teamIcon(item.team)}</span><span><b>${esc(name(item.team))}</b></span></div><div class="team-scores ${activeGame ? 'is-round' : ''}">${scoreContent}<div class="team-progress"><span style="width:${Math.min(100, (item.score || 0) / max * 100)}%"></span></div></div><strong class="team-total ${item.score === null ? 'muted' : ''}">${item.score === null ? '—' : item.score}<small> / ${max}</small></strong></article>`
   }).join('') || '<p class="empty-state">Waiting for the teams to take the floor.</p>'
   displayHistory = new Map(data.map((item) => [item.team, { score: item.score, rank: item.rank }]))
   displayHistoryView = viewKey
+  if (revealTopTen) {
+    list.classList.add('is-ranking-reveal')
+    setTimeout(() => list.classList.remove('is-ranking-reveal'), 2600)
+    revealTopTen = false
+  }
   $('#updated-at').textContent = state.latest ? fmtAgo(state.latest.at).toUpperCase() : 'JUST NOW'
 }
 
@@ -249,7 +265,9 @@ function drawCrew() {
 async function refresh() {
   if (document.body.dataset.view === 'crew' && !pin) return false
   try {
+    const wasRanked = state?.ranked
     state = await api('/api/state')
+    if (state.ranked && wasRanked === false) revealTopTen = true
     drawDisplay()
     if ($('#admin-tools')) $('#admin-tools').classList.toggle('hidden', role !== 'admin')
     return true
@@ -469,10 +487,11 @@ function activeFormatDraft() {
 function renderFormatTotal() {
   const criteria = activeFormatDraft()
   const totalPoints = criteria.reduce((sum, criterion) => sum + (Number(criterion.max) || 0), 0)
-  const valid = totalPoints === 100 && criteria.length > 0 && criteria.every((criterion) => String(criterion.label || '').trim() && Number(criterion.max) > 0)
+  const expectedTotal = formatGame === 3 ? 200 : 100
+  const valid = totalPoints === expectedTotal && criteria.length > 0 && criteria.every((criterion) => String(criterion.label || '').trim() && Number(criterion.max) > 0)
   const totalElement = $('#criteria-total')
   if (!totalElement) return
-  totalElement.textContent = `${totalPoints} / 100 points${valid ? '' : ' · adjust to save'}`
+  totalElement.textContent = `${totalPoints} / ${expectedTotal} points${valid ? '' : ' · adjust to save'}`
   totalElement.classList.toggle('valid', valid)
 }
 
@@ -482,7 +501,7 @@ function drawFormatEditor() {
   if (!formatDraft) formatDraft = structuredClone(gameFormat(formatGame))
   $('#format-game').value = String(formatGame)
   const criteria = activeFormatDraft()
-  list.innerHTML = criteria.map((criterion) => `<div class="criteria-row" data-criterion-id="${esc(criterion.id)}"><label><span>Category name</span><input type="text" maxlength="80" data-format-label value="${esc(criterion.label)}" aria-label="Category name"></label><label><span>Maximum points</span><input type="number" min="1" max="100" step="1" inputmode="numeric" data-format-max value="${esc(criterion.max)}" aria-label="Maximum points"></label><button class="criteria-remove" type="button" data-remove-criterion="${esc(criterion.id)}" aria-label="Remove ${esc(criterion.label)}">×</button></div>`).join('')
+  list.innerHTML = criteria.map((criterion) => `<div class="criteria-row" data-criterion-id="${esc(criterion.id)}"><label><span>Category name</span><input type="text" maxlength="80" data-format-label value="${esc(criterion.label)}" aria-label="Category name"></label><label><span>Maximum points</span><input type="number" min="1" max="${formatGame === 3 ? 200 : 100}" step="1" inputmode="numeric" data-format-max value="${esc(criterion.max)}" aria-label="Maximum points"></label><button class="criteria-remove" type="button" data-remove-criterion="${esc(criterion.id)}" aria-label="Remove ${esc(criterion.label)}">×</button></div>`).join('')
   list.oninput = () => {
     formatDraft = $$('.criteria-row').map((row) => ({
       id: row.dataset.criterionId,
@@ -536,6 +555,17 @@ $('#save-format')?.addEventListener('click', async () => {
     formatDraft = null
     await refresh()
     toast(result.changed ? `Score format saved${result.cleared ? ` · ${result.cleared} scores cleared` : ''}` : 'Score format unchanged')
+  } catch (error) {
+    toast(error.message)
+  }
+})
+$('#reset-scores')?.addEventListener('click', async () => {
+  const scoreCount = state?.scores?.length || 0
+  if (!scoreCount || !window.confirm(`Reset all ${scoreCount} team scores across every round? This cannot be undone.`)) return
+  try {
+    const result = await api('/api/scores', { method: 'DELETE' })
+    await refresh()
+    toast(`${result.cleared} team scores reset`)
   } catch (error) {
     toast(error.message)
   }
@@ -607,3 +637,23 @@ initStream()
 setInterval(() => {
   if (state && $('#latest-time') && state.latest) $('#latest-time').textContent = fmtAgo(state.latest.at)
 }, 15000)
+
+const teamMoments = [
+  'Small wins build great teams.',
+  'Quick quiz: which round rewards the sharpest eye?',
+  'Great teams make every point count.',
+  'Take a breath. Trust your teammates. Play on.',
+  'Every score tells part of the story.',
+]
+let momentIndex = 0
+if ($('#moment-copy')) {
+  momentTimer = setInterval(() => {
+    const moment = $('#moment-copy')
+    moment.classList.add('is-changing')
+    setTimeout(() => {
+      momentIndex = (momentIndex + 1) % teamMoments.length
+      moment.textContent = teamMoments[momentIndex]
+      moment.classList.remove('is-changing')
+    }, 280)
+  }, 7000)
+}

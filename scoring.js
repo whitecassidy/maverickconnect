@@ -9,7 +9,7 @@ const DEFAULT_SCORE_FORMATS = {
     { id: 'correct-final-code', label: 'Correct Final Code', max: 40 },
     { id: 'rule-compliance', label: 'Rule Compliance', max: 20 },
   ],
-  3: [{ id: 'score-awarded', label: 'Points Awarded', max: 100 }],
+  3: [{ id: 'score-awarded', label: 'Points Awarded', max: 200 }],
 }
 
 function calculateScore(game, detail = {}, formats = DEFAULT_SCORE_FORMATS) {
@@ -25,7 +25,7 @@ function calculateScore(game, detail = {}, formats = DEFAULT_SCORE_FORMATS) {
 }
 
 function validateScore(game, score, detail = {}, formats = DEFAULT_SCORE_FORMATS) {
-  if (!Number.isFinite(score) || score < 0 || score > 100) return false
+  if (!Number.isFinite(score) || score < 0 || score > (game === 3 ? 200 : 100)) return false
   const format = formats[game]
   if (!format) return false
 
@@ -42,7 +42,7 @@ function validateScore(game, score, detail = {}, formats = DEFAULT_SCORE_FORMATS
   return [1, 2, 3].includes(game) && Math.abs(calculateScore(game, detail) - score) < 0.001
 }
 
-function validateScoreFormat(criteria) {
+function validateScoreFormat(criteria, expectedTotal = 100) {
   if (!Array.isArray(criteria) || criteria.length < 1 || criteria.length > 8) return false
   const ids = new Set()
   let total = 0
@@ -53,16 +53,16 @@ function validateScoreFormat(criteria) {
     const label = String(item.label || '').trim()
     const max = item.max
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || ids.has(id)) return false
-    if (!label || label.length > 80 || !Number.isInteger(max) || max < 1 || max > 100) return false
+    if (!label || label.length > 80 || !Number.isInteger(max) || max < 1 || max > expectedTotal) return false
     ids.add(id)
     total += max
   }
 
-  return total === 100
+  return total === expectedTotal
 }
 
-function normalizeScoreFormat(criteria) {
-  if (!validateScoreFormat(criteria)) return null
+function normalizeScoreFormat(criteria, expectedTotal = 100) {
+  if (!validateScoreFormat(criteria, expectedTotal)) return null
   return criteria.map(({ id, label, max }) => ({
     id: String(id),
     label: String(label).trim(),

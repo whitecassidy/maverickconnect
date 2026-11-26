@@ -480,3 +480,170 @@
   border: 1px solid #d9e5ce;
   color: #45634f;
 }
+
+.projector-display {
+  --paper: #080a12;
+  --white: #111522;
+  --ink: #f4f6fb;
+  --muted: #9299aa;
+  --line: #252b3a;
+  --coral: #ff3e87;
+  --lime: #ffd552;
+  --deep: #101629;
+  color-scheme: dark;
+  height: 100dvh;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 82% 8%, #20203b 0, transparent 35%), #080a12;
+  color: #f4f6fb;
+}
+
+.projector-display .topbar {
+  height: 54px;
+  padding: 0 24px;
+  background: #0c0f19;
+  border-color: #202536;
+}
+
+.projector-display .brand,
+.projector-display .brand small,
+.projector-display .live-pill { color: #d9ddeb; }
+.projector-display .brand-logo { border-radius: 50%; }
+.projector-display .shell { max-width: none; height: calc(100dvh - 54px); padding: 10px 20px 8px; }
+.projector-display .hero { display: none; }
+.projector-display .board-section {
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  grid-template-rows: 40px 36px 24px 30px 20px minmax(0, 1fr) 18px;
+  gap: 6px;
+}
+.projector-display .section-heading { min-height: 0; align-items: center; }
+.projector-display .section-heading .eyebrow { margin: 0 0 2px; color: #9099ae; }
+.projector-display .section-heading h2 { margin: 0; color: #f6f7fc; font-size: 24px; }
+.projector-display .round-caption { font-size: 10px; }
+.projector-display .tabs { margin: 0; border-color: #282e40; }
+.projector-display .tab { padding: 8px 12px; color: #aeb4c4; }
+.projector-display .tab.active { color: #fff; border-color: #ffd552; }
+.projector-display .tab-count { background: #212638; color: #ffd552; }
+.projector-display .ranking-banner {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid #292f42;
+  border-radius: 7px;
+  background: #141826;
+  color: #aeb6c9;
+  font-size: 10px;
+}
+.projector-display .ranking-banner.hidden { display: none; }
+.projector-display .board-moment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  overflow: hidden;
+  border: 1px solid #282e40;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #101421, #171425, #101421);
+  color: #d8dbea;
+  font-size: 11px;
+}
+.projector-display .moment-label { color: #ff6a9d; font: 9px var(--mono); letter-spacing: .14em; }
+.projector-display #moment-copy { transition: opacity .28s ease, transform .28s ease; }
+.projector-display #moment-copy.is-changing { opacity: 0; transform: translateY(5px); }
+.projector-display .podium { display: none; }
+.projector-display .list-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 55px;
+  align-items: center;
+  margin: 0;
+  padding: 0 10px;
+  color: #8790a3;
+  font-size: 9px;
+}
+.projector-display .leaderboard {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: repeat(var(--board-columns, 3), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--board-rows, 10), minmax(0, 1fr));
+  gap: 6px;
+  overflow: hidden;
+  min-height: 0;
+}
+.projector-display .team-row {
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) 110px 55px;
+  padding: 5px 10px;
+  gap: 8px;
+  border: 1px solid #22283a;
+  border-radius: 9px;
+  background: linear-gradient(110deg, #121624, #10131e);
+  box-shadow: none;
+}
+.projector-display .team-row:hover { border-color: #59627a; background: #171b2a; }
+.projector-display .team-identity { gap: 7px; min-width: 0; }
+.projector-display .rank-number { width: 22px; color: #8992a6; font: 11px var(--mono); }
+.projector-display .rank-top { color: #ffd552; }
+.projector-display .team-avatar { display: none; }
+.projector-display .team-identity > span:last-child { min-width: 0; }
+.projector-display .team-identity b { display: block; max-width: 76px; overflow: hidden; color: #f1f3fa; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.projector-display .team-scores { min-width: 0; }
+.projector-display .score-chip.scored { background: #20263a; color: #e2e8fb; }
+.projector-display .score-chip.pending { background: #191d2a; color: #777f93; }
+.projector-display .team-total { color: #f6f7fb; font-size: 16px; }
+.projector-display .team-total small { color: #8c94a8; font-size: 9px; }
+.projector-display .team-progress { width: 100%; height: 3px; margin-top: 4px; background: #262b3a; }
+.projector-display .team-progress span { background: linear-gradient(90deg, #27d6d0, #ff4d92); }
+.projector-display .board-footer { align-items: center; padding: 0; color: #798196; font-size: 8px; }
+.projector-display .reveal-rank { opacity: 1; }
+.projector-display .leaderboard.is-ranking-reveal .reveal-rank { animation: rank-reveal .78s cubic-bezier(.16,.82,.24,1) both; animation-delay: calc(var(--rank-delay, 0) * 90ms); }
+.projector-display .leaderboard.is-ranking-reveal .reveal-1 { --rank-delay: 0; }
+.projector-display .leaderboard.is-ranking-reveal .reveal-2 { --rank-delay: 1; }
+.projector-display .leaderboard.is-ranking-reveal .reveal-3 { --rank-delay: 2; }
+.projector-display .leaderboard.is-ranking-reveal .reveal-4 { --rank-delay: 3; }
+.projector-display .leaderboard.is-ranking-reveal .reveal-5 { --rank-delay: 4; }
+.projector-display .leaderboard.is-ranking-reveal .reveal-6 { --rank-delay: 5; }
+.projector-display .leaderboard.is-ranking-reveal .reveal-7 { --rank-delay: 6; }
+.projector-display .leaderboard.is-ranking-reveal .reveal-8 { --rank-delay: 7; }
+.projector-display .leaderboard.is-ranking-reveal .reveal-9 { --rank-delay: 8; }
+.projector-display .leaderboard.is-ranking-reveal .reveal-10 { --rank-delay: 9; }
+.projector-display .leaderboard.is-ranking-reveal .reveal-1,
+.projector-display .leaderboard.is-ranking-reveal .reveal-2,
+.projector-display .leaderboard.is-ranking-reveal .reveal-3 {
+  border-color: #9e7e2a;
+  background: linear-gradient(105deg, #28251c, #171924 78%);
+  box-shadow: inset 3px 0 #ffd552, 0 0 22px #ffd55222;
+}
+.projector-display .leaderboard.is-ranking-reveal .reveal-1 { box-shadow: inset 3px 0 #ffd552, 0 0 28px #ffd55235; }
+.projector-display .leaderboard.is-ranking-reveal .reveal-2 { box-shadow: inset 3px 0 #c1cee7, 0 0 20px #d7e2ff27; }
+.projector-display .leaderboard.is-ranking-reveal .reveal-3 { box-shadow: inset 3px 0 #d58b58, 0 0 20px #d58b5827; }
+
+@keyframes rank-reveal {
+  0% { opacity: 0; transform: translateY(10px) scale(.98); filter: brightness(1.8); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.015); filter: brightness(1.25); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: brightness(1); }
+}
+
+@media (max-width: 760px) {
+  .projector-display .shell { padding: 8px 10px; }
+  .projector-display .board-section { grid-template-rows: 36px 34px 24px 28px 18px minmax(0, 1fr) 16px; gap: 4px; }
+  .projector-display .section-heading h2 { font-size: 19px; }
+  .projector-display .round-caption { display: none; }
+  .projector-display .tab { padding: 8px 5px; font-size: 8px; }
+  .projector-display .leaderboard { gap: 4px; }
+  .projector-display .team-row { grid-template-columns: minmax(0, 1fr) 55px 42px; gap: 4px; padding: 3px 5px; }
+  .projector-display .team-identity { gap: 3px; }
+  .projector-display .team-avatar { display: none; }
+  .projector-display .team-identity b { font-size: 9px; }
+  .projector-display .rank-number { width: 16px; font-size: 9px; }
+  .projector-display .score-chip { min-width: 17px; padding: 3px 2px; font-size: 7px; }
+  .projector-display .team-total { font-size: 12px; }
+  .projector-display .list-head { grid-template-columns: minmax(0, 1fr) 55px 42px; font-size: 7px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .projector-display .leaderboard.is-ranking-reveal .reveal-rank,
+  .projector-display #moment-copy { animation: none !important; transition: none !important; }
+}

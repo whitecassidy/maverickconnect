@@ -30,7 +30,13 @@ async function getConfig(key: string, fallback: string) {
 
 async function getScoreFormats(): Promise<ScoreFormats> {
   try {
-    return JSON.parse(await getConfig('scoreFormats', JSON.stringify(DEFAULT_SCORE_FORMATS))) as ScoreFormats
+    const formats = JSON.parse(await getConfig('scoreFormats', JSON.stringify(DEFAULT_SCORE_FORMATS))) as ScoreFormats
+    const roundThreeTotal = formats[3]?.reduce((sum, criterion) => sum + Number(criterion.max || 0), 0)
+    if (roundThreeTotal === 100) {
+      formats[3] = formats[3].map((criterion) => ({ ...criterion, max: criterion.max * 2 }))
+      await db.insert(config).values({ key: 'scoreFormats', value: JSON.stringify(formats) }).onConflictDoUpdate({ target: config.key, set: { value: JSON.stringify(formats) } })
+    }
+    return formats
   } catch {
     return DEFAULT_SCORE_FORMATS
   }
@@ -180,6 +186,13 @@ async function handle(request: Request, context: RouteContext) {
   }
   if (method === 'POST' && resource === 'login') return login(request)
 
+  if (resource === 'scores' && !second && method === 'DELETE') {
+    const access = await requireIdentity(request, true)
+    if ('response' in access) return access.response
+    const deleted = await db.delete(scores).returning({ team: scores.team })
+    return json({ ok: true, cleared: deleted.length })
+  }
+
   if (resource === 'scores' && second === 'bulk' && method === 'POST') {
     const access = await requireIdentity(request)
     if ('response' in access) return access.response
@@ -269,8 +282,9 @@ async function handle(request: Request, context: RouteContext) {
     const game = Number(second)
     const body = await getBody(request)
     if (![1, 2, 3].includes(game)) return error('Choose a valid round.', 400)
-    const criteria = normalizeScoreFormat(body.criteria)
-    if (!criteria) return error('Add 1–8 criteria with valid names and maximum points totaling exactly 100.', 400)
+    const expectedTotal = game === 3 ? 200 : 100
+    const criteria = normalizeScoreFormat(body.criteria, expectedTotal)
+    if (!criteria) return error(`Add 1–8 criteria with valid names and maximum points totaling exactly ${expectedTotal}.`, 400)
     const formats = await getScoreFormats()
     const previous = formats[game] || DEFAULT_SCORE_FORMATS[game as keyof typeof DEFAULT_SCORE_FORMATS]
     const changed = JSON.stringify(previous) !== JSON.stringify(criteria)
