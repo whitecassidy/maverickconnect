@@ -33,6 +33,12 @@ const esc = (value) => String(value).replace(/[&<>"']/g, (char) => ({
 }[char]))
 const key = (team, game) => state.scores.find((item) => item.team === team && item.game === game)
 const gameFormat = (game) => state.scoreFormats?.[game] || defaultFormats[game]
+const coordinatorOptions = (selected = '') => {
+  const coordinators = state?.coordinators || []
+  const selectedName = coordinators.includes(selected) ? selected : ''
+  const prompt = coordinators.length ? 'Select your name' : 'No coordinator names available'
+  return `<option value="" disabled ${selectedName ? '' : 'selected'}>${prompt}</option>${coordinators.map((coordinator) => `<option value="${esc(coordinator)}"${coordinator === selectedName ? ' selected' : ''}>${esc(coordinator)}</option>`).join('')}`
+}
 const maximum = (game) => game === 0 ? 300 : gameFormat(game).reduce((sum, criterion) => sum + criterion.max, 0)
 const name = (team) => state.names[team] || `Team ${team}`
 const fmtAgo = (at) => {
@@ -142,6 +148,16 @@ function drawDisplay() {
 
 function drawCrew() {
   if (!state || !$('#crew-table')) return
+  const savedCoordinator = sessionStorage.getItem('crew-name') || ''
+  const activeCoordinator = (state.coordinators || []).includes(savedCoordinator) ? savedCoordinator : ''
+  if (!activeCoordinator) sessionStorage.removeItem('crew-name')
+  const coordinatorSelect = $('#crew-name')
+  if (coordinatorSelect) {
+    coordinatorSelect.innerHTML = coordinatorOptions(activeCoordinator)
+    coordinatorSelect.value = activeCoordinator
+    coordinatorSelect.disabled = !(state.coordinators || []).length
+  }
+  $('#crew-name-label').textContent = activeCoordinator || 'Coordinator'
   $('#crew-scores-in').textContent = `${state.scores.length} / ${state.teams * 3} SCORES`
   for (let game = 1; game <= 3; game += 1) {
     const count = state.scores.filter((item) => item.game === game).length
@@ -287,7 +303,9 @@ function openScore(team, game) {
   $('#dialog-title').textContent = name(team)
   let html = `<p class="modal-game">${games[game]} · TEAM ${String(team).padStart(2, '0')}</p>`
   html += format.map((criterion) => `<label>${esc(criterion.label)} <span class="criterion-max">/ ${criterion.max} pts</span><input type="number" min="0" max="${criterion.max}" step="1" inputmode="numeric" data-score-criterion="${esc(criterion.id)}" value="${old ? Number(values[criterion.id] || 0) : 0}"></label>`).join('')
-  html += `<div class="live-calculation"><span>Calculated score</span><strong id="calc-score">${old ? old.score : '0'}<small> / ${maximum(game)}</small></strong></div><label>Your name<input id="entry-by" maxlength="60" value="${esc(sessionStorage.getItem('crew-name') || '')}" placeholder="Required for score entry"></label><p id="score-error" class="form-error"></p><div class="modal-actions"><button id="save-score" class="button button-dark" type="button">Save score <span>→</span></button>${old ? '<button id="clear-score" class="button button-light" type="button">Clear score</button>' : ''}</div>`
+  const selectedCoordinator = sessionStorage.getItem('crew-name') || ''
+  const hasCoordinators = (state.coordinators || []).length > 0
+  html += `<div class="live-calculation"><span>Calculated score</span><strong id="calc-score">${old ? old.score : '0'}<small> / ${maximum(game)}</small></strong></div><label>Your name<select id="entry-by" ${hasCoordinators ? '' : 'disabled'}>${coordinatorOptions(selectedCoordinator)}</select></label><p id="score-error" class="form-error"></p><div class="modal-actions"><button id="save-score" class="button button-dark" type="button">Save score <span>→</span></button>${old ? '<button id="clear-score" class="button button-light" type="button">Clear score</button>' : ''}</div>`
   $('#score-form-body').innerHTML = html
 
   const calculate = () => {
@@ -295,6 +313,9 @@ function openScore(team, game) {
     $('#calc-score').innerHTML = `${score}<small> / ${maximum(game)}</small>`
   }
   $('#score-form-body').oninput = calculate
+  $('#score-form-body').onchange = (event) => {
+    if (event.target.id === 'entry-by') updateSelectedCoordinator(event.target.value)
+  }
   $('#save-score').onclick = async () => {
     const by = $('#entry-by').value.trim()
     if (!by) {
@@ -371,10 +392,16 @@ function drawFormatEditor() {
   renderFormatTotal()
 }
 
-$('#crew-name')?.addEventListener('input', (event) => {
-  sessionStorage.setItem('crew-name', event.target.value)
-  $('#crew-name-label').textContent = event.target.value || 'Coordinator'
-})
+function updateSelectedCoordinator(value) {
+  const selected = (state?.coordinators || []).includes(value) ? value : ''
+  if (selected) sessionStorage.setItem('crew-name', selected)
+  else sessionStorage.removeItem('crew-name')
+  $('#crew-name-label').textContent = selected || 'Coordinator'
+  if ($('#crew-name') && $('#crew-name').value !== selected) $('#crew-name').value = selected
+  if ($('#entry-by') && $('#entry-by').value !== selected) $('#entry-by').value = selected
+}
+
+$('#crew-name')?.addEventListener('change', (event) => updateSelectedCoordinator(event.target.value))
 $('#format-game')?.addEventListener('change', (event) => {
   formatGame = Number(event.target.value)
   formatDraft = null
