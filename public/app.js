@@ -114,7 +114,8 @@ function drawDisplay() {
   $('#scores-in').textContent = `${state.scores.length} / ${state.teams * 3}`
   $('#score-progress').style.width = `${Math.min(100, state.scores.length / (state.teams * 3) * 100)}%`
   $('#ranking-banner').classList.toggle('hidden', state.ranked)
-  $('#scores-heading').textContent = activeGame ? 'CRITERIA SCORED' : 'ROUND SCORES'
+  $('#scores-heading').textContent = activeGame ? `${games[activeGame].toUpperCase()} · MARKS` : 'ROUND SCORES'
+  $('#total-heading').textContent = activeGame ? 'ROUND TOTAL' : 'TOTAL'
 
   let data = standings()
   if (!state.ranked) data = data.sort((a, b) => a.team - b.team)
