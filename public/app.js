@@ -277,6 +277,13 @@ async function refresh() {
   }
 }
 
+let displayResizeFrame = 0
+window.addEventListener('resize', () => {
+  if (document.body.dataset.view !== 'display') return
+  cancelAnimationFrame(displayResizeFrame)
+  displayResizeFrame = requestAnimationFrame(drawDisplay)
+})
+
 function initStream() {
   const connection = $('#connection')
   let refreshing = false

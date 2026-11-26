@@ -515,10 +515,17 @@
   min-height: 0;
   padding: 0;
   display: grid;
-  grid-template-rows: 40px 36px 24px 30px 20px minmax(0, 1fr) 18px;
+  grid-template-rows: 40px 36px 24px 30px 0px 20px minmax(0, 1fr) 18px;
   gap: 6px;
 }
-.projector-display .section-heading { min-height: 0; align-items: center; }
+.projector-display .section-heading { grid-row: 1; min-height: 0; align-items: center; }
+.projector-display .tabs { grid-row: 2; }
+.projector-display #ranking-banner { grid-row: 3; }
+.projector-display #board-moment { grid-row: 4; }
+.projector-display #podium { grid-row: 5; }
+.projector-display .list-head { grid-row: 6; }
+.projector-display #leaderboard { grid-row: 7; }
+.projector-display .board-footer { grid-row: 8; }
 .projector-display .section-heading .eyebrow { margin: 0 0 2px; color: #9099ae; }
 .projector-display .section-heading h2 { margin: 0; color: #f6f7fc; font-size: 24px; }
 .projector-display .round-caption { font-size: 10px; }
@@ -628,7 +635,7 @@
 
 @media (max-width: 760px) {
   .projector-display .shell { padding: 8px 10px; }
-  .projector-display .board-section { grid-template-rows: 36px 34px 24px 28px 18px minmax(0, 1fr) 16px; gap: 4px; }
+  .projector-display .board-section { grid-template-rows: 36px 34px 24px 28px 0px 18px minmax(0, 1fr) 16px; gap: 4px; }
   .projector-display .section-heading h2 { font-size: 19px; }
   .projector-display .round-caption { display: none; }
   .projector-display .tab { padding: 8px 5px; font-size: 8px; }
