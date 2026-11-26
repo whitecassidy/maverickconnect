@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Fieldnotes — live event leaderboard',
-  description: 'A live event scoreboard for great teams and good games.',
+  title: 'Maverick Connect IQ — live leaderboard',
+  description: 'Projector-ready live scores and coordinator scoring for Maverick Connect IQ.'
 }
 
 export const viewport: Viewport = {
