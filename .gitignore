@@ -3,6 +3,10 @@
 # dependencies
 /node_modules
 
+# SQLite runtime sidecars
+*.db-shm
+*.db-wal
+
 # next.js
 /.next/
 /out/
