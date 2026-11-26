@@ -21,6 +21,8 @@ let adminMode = false
 let csvRows = []
 let formatGame = 1
 let formatDraft = null
+let displayHistory = null
+let displayHistoryView = null
 
 const $ = (selector) => document.querySelector(selector)
 const $$ = (selector) => [...document.querySelectorAll(selector)]
@@ -127,6 +129,8 @@ function drawDisplay() {
 
   let data = standings()
   if (!state.ranked) data = data.sort((a, b) => a.team - b.team)
+  const viewKey = `${activeGame}:${state.ranked}`
+  const canCompare = displayHistory && displayHistoryView === viewKey
   const podium = $('#podium')
   podium.replaceChildren()
   if (state.ranked && activeGame === 0) {
@@ -139,12 +143,22 @@ function drawDisplay() {
   list.innerHTML = data.map((item, index) => {
     const rank = item.score === null ? '—' : index && item.score === data[index - 1].score ? data[index - 1].rank : index + 1
     item.rank = rank
+    const previous = canCompare ? displayHistory.get(item.team) : null
+    const motionClass = !canCompare
+      ? ' is-entering'
+      : previous && previous.score !== item.score && item.score !== null
+        ? ' is-score-updated'
+        : previous && previous.rank !== rank
+          ? ' is-rank-changed'
+          : ''
     const max = maximum(activeGame)
     const scoreContent = activeGame
       ? renderCriteriaBreakdown(item.team, activeGame)
       : `<div class="score-chips">${scoreChips(item.team)}</div>`
-    return `<article class="team-row"><div class="team-identity"><span class="rank-number ${rank <= 3 && state.ranked ? 'rank-top' : ''}">${state.ranked ? rank : String(item.team).padStart(2, '0')}</span><span class="team-avatar">${esc(name(item.team).slice(0, 1))}</span><span><b>${esc(name(item.team))}</b><small>TEAM ${String(item.team).padStart(2, '0')}</small></span></div><div class="team-scores ${activeGame ? 'is-round' : ''}">${scoreContent}<div class="team-progress"><span style="width:${Math.min(100, (item.score || 0) / max * 100)}%"></span></div></div><strong class="team-total ${item.score === null ? 'muted' : ''}">${item.score === null ? '—' : item.score}<small> / ${max}</small></strong></article>`
+    return `<article class="team-row${motionClass}" data-team="${item.team}" style="--row-index:${Math.min(index, 12)}"><div class="team-identity"><span class="rank-number ${rank <= 3 && state.ranked ? 'rank-top' : ''}">${state.ranked ? rank : String(item.team).padStart(2, '0')}</span><span class="team-avatar">${esc(name(item.team).slice(0, 1))}</span><span><b>${esc(name(item.team))}</b><small>TEAM ${String(item.team).padStart(2, '0')}</small></span></div><div class="team-scores ${activeGame ? 'is-round' : ''}">${scoreContent}<div class="team-progress"><span style="width:${Math.min(100, (item.score || 0) / max * 100)}%"></span></div></div><strong class="team-total ${item.score === null ? 'muted' : ''}">${item.score === null ? '—' : item.score}<small> / ${max}</small></strong></article>`
   }).join('') || '<p class="empty-state">Waiting for the teams to take the floor.</p>'
+  displayHistory = new Map(data.map((item) => [item.team, { score: item.score, rank: item.rank }]))
+  displayHistoryView = viewKey
   $('#updated-at').textContent = state.latest ? fmtAgo(state.latest.at).toUpperCase() : 'JUST NOW'
 }
 
@@ -261,6 +275,7 @@ function initStream() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) update()
   })
+  update()
 }
 
 $$('.tab').forEach((button) => button.addEventListener('click', () => {
@@ -587,7 +602,6 @@ $('#csv-apply')?.addEventListener('click', async () => {
 })
 
 if (document.body.dataset.view === 'crew') showLogin()
-refresh()
 initStream()
 setInterval(() => {
   if (state && $('#latest-time') && state.latest) $('#latest-time').textContent = fmtAgo(state.latest.at)
