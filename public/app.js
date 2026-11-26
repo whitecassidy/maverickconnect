@@ -50,6 +50,8 @@ const fmtAgo = (at) => {
 async function api(url, options = {}) {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) }
   if (pin) headers['x-pin'] = pin
+  const coordinator = sessionStorage.getItem('crew-coordinator')
+  if (coordinator) headers['x-coordinator'] = coordinator
   const response = await fetch(url, { ...options, headers })
   const data = await response.json().catch(() => ({}))
   if (!response.ok) throw Error(data.error || 'Something went wrong.')
@@ -155,24 +157,38 @@ function drawCrew() {
   if (coordinatorSelect) {
     coordinatorSelect.innerHTML = coordinatorOptions(activeCoordinator)
     coordinatorSelect.value = activeCoordinator
-    coordinatorSelect.disabled = !(state.coordinators || []).length
+    coordinatorSelect.disabled = role !== 'admin' || !(state.coordinators || []).length
   }
   $('#crew-name-label').textContent = activeCoordinator || 'Coordinator'
-  $('#crew-scores-in').textContent = `${state.scores.length} / ${state.teams * 3} SCORES`
-  for (let game = 1; game <= 3; game += 1) {
-    const count = state.scores.filter((item) => item.game === game).length
-    const heading = $(`#game-head-${game}`)
-    if (heading) heading.textContent = `${games[game].toUpperCase()} ${count}/${state.teams}`
-  }
+  $('#score-format-tools')?.classList.toggle('hidden', role !== 'admin')
 
-  const rows = Array.from({ length: state.teams }, (_, index) => index + 1)
-  $('#crew-table').innerHTML = rows.map((team) => `<div class="crew-table-row"><button class="crew-team" data-team="${team}"><span class="crew-rank">${String(team).padStart(2, '0')}</span><b>${esc(name(team))}</b></button>${[1, 2, 3].map((game) => {
+  const visibleTeams = state.teamIds || Array.from({ length: state.teams }, (_, index) => index + 1)
+  const visibleTeamSet = new Set(visibleTeams)
+  const visibleScores = state.scores.filter((item) => !activeGame || item.game === activeGame)
+  $('#crew-scores-in').textContent = activeGame
+    ? `${visibleScores.length} / ${visibleTeams.length} SCORES`
+    : `${visibleScores.length} / ${visibleTeams.length * 3} SCORES`
+  const board = $('.crew-table-wrap')
+  board.classList.toggle('is-round', Boolean(activeGame))
+  const visibleGames = activeGame ? [activeGame] : [1, 2, 3]
+  $('.crew-table-head').innerHTML = `<span>RANK · TEAM</span>${visibleGames.map((game) => `<span>${games[game].toUpperCase()}</span>`).join('')}<span>OVERALL</span>`
+
+  const rows = visibleTeams.map((team) => {
+    const roundScore = activeGame ? scoreFor(team, activeGame) : total(team)
+    const hasScore = activeGame
+      ? scoreFor(team, activeGame) !== null
+      : [1, 2, 3].some((game) => scoreFor(team, game) !== null)
+    return { team, roundScore, hasScore }
+  }).sort((a, b) => Number(b.hasScore) - Number(a.hasScore) || (b.roundScore || 0) - (a.roundScore || 0) || a.team - b.team)
+
+  $('#crew-table').innerHTML = rows.length ? rows.map(({ team, hasScore }, index) => `<div class="crew-table-row"><button class="crew-team" data-team="${team}"><span class="crew-rank">${hasScore ? String(index + 1).padStart(2, '0') : '—'}</span><b>${esc(name(team))}</b></button>${visibleGames.map((game) => {
     const item = key(team, game)
     return `<button class="crew-score ${item ? 'has-score' : 'pending-score'}" data-team="${team}" data-game="${game}">${item ? Number(item.score).toFixed(0) : 'Pending'}${item ? '<span> pts</span>' : ''}</button>`
-  }).join('')}<span class="crew-total">${total(team) || '—'}${total(team) ? '<small> pts</small>' : ''}</span></div>`).join('')
+  }).join('')}<span class="crew-total">${[1, 2, 3].some((game) => scoreFor(team, game) !== null) ? total(team) : '—'}${[1, 2, 3].some((game) => scoreFor(team, game) !== null) ? '<small> pts</small>' : ''}</span></div>`).join('')
+    : `<p class="empty-state">${role === 'coordinator' ? 'No teams assigned. Ask an admin to assign teams to your account.' : 'No teams to display.'}</p>`
   $$('.crew-team,.crew-score').forEach((button) => button.onclick = () => openScore(Number(button.dataset.team), Number(button.dataset.game || activeGame || 1)))
 
-  if (state.latest) {
+  if (state.latest && visibleTeamSet.has(state.latest.team)) {
     $('#latest-copy').textContent = `${name(state.latest.team)} · ${games[state.latest.game]} · ${state.latest.score} pts · ${state.latest.by}`
     $('#latest-time').textContent = fmtAgo(state.latest.at)
   } else {
@@ -183,7 +199,11 @@ function drawCrew() {
   if (role === 'admin') {
     $('#team-setting').value = state.teams
     $('#rank-toggle').checked = state.ranked
-    $('#coordinator-list').innerHTML = state.coordinators.map((coordinator) => `<span class="coordinator-chip">${esc(coordinator)}<button aria-label="Remove ${esc(coordinator)}" data-remove="${encodeURIComponent(coordinator)}">×</button></span>`).join('')
+    const roster = state.coordinatorRoster || []
+    $('#coordinator-list').innerHTML = roster.map((coordinator) => {
+      const assignmentText = coordinator.teams.length ? `${coordinator.teams.length} team${coordinator.teams.length === 1 ? '' : 's'} assigned` : 'No teams assigned'
+      return `<article class="coordinator-card"><div class="coordinator-card-top"><span><b>${esc(coordinator.name)}</b><small>${coordinator.hasPin ? 'Personal PIN set' : 'Personal PIN required'} · ${assignmentText}</small></span><button class="text-button" type="button" aria-label="Remove ${esc(coordinator.name)}" data-remove="${encodeURIComponent(coordinator.name)}">Remove</button></div><details class="coordinator-access"><summary>Manage PIN and team access</summary><form class="coordinator-access-form" data-coordinator="${encodeURIComponent(coordinator.name)}"><label>Personal PIN<input type="password" inputmode="numeric" minlength="6" maxlength="64" data-access-pin placeholder="${coordinator.hasPin ? 'Leave blank to keep current' : 'Set a PIN with 6+ characters'}" ${coordinator.hasPin ? '' : 'required'}></label><fieldset class="team-assignments"><legend>Assigned teams</legend><div class="assignment-grid">${Array.from({ length: state.teams }, (_, index) => index + 1).map((team) => `<label class="team-assignment"><input type="checkbox" value="${team}" ${coordinator.teams.includes(team) ? 'checked' : ''}><span>${esc(name(team))}</span></label>`).join('')}</div></fieldset><button class="button button-dark button-small" type="submit">Save access</button></form></details></article>`
+    }).join('') || '<p class="empty-state">No coordinators added yet.</p>'
     $$('[data-remove]').forEach((button) => button.onclick = async () => {
       try {
         await api(`/api/coordinators/${button.dataset.remove}`, { method: 'DELETE' })
@@ -193,17 +213,32 @@ function drawCrew() {
         toast(error.message)
       }
     })
+    $$('.coordinator-access-form').forEach((form) => form.addEventListener('submit', async (event) => {
+      event.preventDefault()
+      const teams = [...form.querySelectorAll('.assignment-grid input:checked')].map((input) => Number(input.value))
+      try {
+        await api(`/api/coordinators/${form.dataset.coordinator}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ pin: form.querySelector('[data-access-pin]').value, teams }),
+        })
+        await refresh()
+        toast('Coordinator access saved')
+      } catch (error) {
+        toast(error.message)
+      }
+    }))
   }
-  drawFormatEditor()
+  if (role === 'admin') drawFormatEditor()
 }
 
 async function refresh() {
+  if (document.body.dataset.view === 'crew' && !pin) return
   try {
     state = await api('/api/state')
     drawDisplay()
     if ($('#admin-tools')) $('#admin-tools').classList.toggle('hidden', role !== 'admin')
   } catch (error) {
-    toast(error.message)
+    if (document.body.dataset.view !== 'crew' || $('#login-panel')?.classList.contains('hidden')) toast(error.message)
   }
 }
 
@@ -223,8 +258,11 @@ function initStream() {
 }
 
 $$('.tab').forEach((button) => button.addEventListener('click', () => {
-  $$('.tab').forEach((tab) => tab.classList.remove('active'))
-  button.classList.add('active')
+  $$('.tab').forEach((tab) => {
+    const selected = tab === button
+    tab.classList.toggle('active', selected)
+    tab.setAttribute('aria-pressed', String(selected))
+  })
   activeGame = Number(button.dataset.game)
   for (let game = 1; game <= 3; game += 1) $(`#game-head-${game}`)?.classList.toggle('selected', activeGame === game)
   drawDisplay()
@@ -240,23 +278,52 @@ function toast(text) {
 
 function showLogin() {
   if (!$('#login-form')) return
+  const coordinatorLogin = $('#coordinator-login')
+  let coordinatorAccountsReady = false
+  api('/api/coordinator-options').then(({ coordinators }) => {
+    coordinatorAccountsReady = coordinators.length > 0
+    coordinatorLogin.innerHTML = coordinators.length
+      ? `<option value="" selected disabled>Select your name</option>${coordinators.map((coordinator) => `<option value="${esc(coordinator)}">${esc(coordinator)}</option>`).join('')}`
+      : '<option value="" selected disabled>No coordinator accounts ready</option>'
+    coordinatorLogin.disabled = !coordinators.length
+    $('#login-copy').textContent = coordinators.length
+      ? 'Choose your coordinator account and enter its personal PIN.'
+      : 'No coordinator accounts are ready. Ask an admin to set a personal PIN and assign your teams.'
+  }).catch(() => {
+    coordinatorLogin.innerHTML = '<option value="" selected disabled>Coordinator list unavailable</option>'
+    coordinatorLogin.disabled = true
+    $('#login-copy').textContent = 'Coordinator accounts could not be loaded. Ask an admin to check the scoring service.'
+  })
+
   $('#login-form').onsubmit = async (event) => {
     event.preventDefault()
     const error = $('#login-error')
     try {
+      const enteredPin = $('#pin-input').value
       const data = await api('/api/login', {
         method: 'POST',
-        body: JSON.stringify({ pin: $('#pin-input').value, email: adminMode ? $('#admin-email').value : '' }),
+        body: JSON.stringify({
+          pin: enteredPin,
+          email: adminMode ? $('#admin-email').value : undefined,
+          coordinator: adminMode ? undefined : coordinatorLogin.value,
+        }),
       })
-      pin = $('#pin-input').value
+      pin = enteredPin
       role = data.role
       sessionStorage.setItem('crew-pin', pin)
       sessionStorage.setItem('crew-role', role)
+      if (role === 'coordinator') {
+        sessionStorage.setItem('crew-coordinator', data.coordinator)
+        sessionStorage.setItem('crew-name', data.coordinator)
+      } else {
+        sessionStorage.removeItem('crew-coordinator')
+      }
       $('#login-panel').classList.add('hidden')
       $('#console').classList.remove('hidden')
       $('#crew-user').classList.remove('hidden')
       $('#role-label').textContent = role === 'admin' ? 'EVENT ADMIN' : 'COORDINATOR'
       $('#admin-tools').classList.toggle('hidden', role !== 'admin')
+      $('#score-format-tools').classList.toggle('hidden', role !== 'admin')
       $('#crew-name-label').textContent = sessionStorage.getItem('crew-name') || 'Coordinator'
       await refresh()
     } catch (loginError) {
@@ -267,12 +334,24 @@ function showLogin() {
   $('#admin-mode').onclick = () => {
     adminMode = !adminMode
     $('#email-wrap').classList.toggle('hidden', !adminMode)
+    $('#coordinator-login-wrap').classList.toggle('hidden', adminMode)
+    $('#admin-email').required = adminMode
+    coordinatorLogin.required = !adminMode
+    $('#pin-label').firstChild.textContent = adminMode ? 'Administrator PIN' : 'Coordinator PIN'
+    $('#login-heading').textContent = adminMode ? 'Administrator sign in.' : 'Coordinator sign in.'
+    $('#login-copy').textContent = adminMode
+      ? 'Use your administrator email and PIN to manage coordinator access.'
+      : coordinatorAccountsReady
+        ? 'Choose your coordinator account and enter its personal PIN.'
+        : 'No coordinator accounts are ready. Ask an admin to set a personal PIN and assign your teams.'
     $('#admin-mode').textContent = adminMode ? 'Coordinator sign in' : 'Administrator sign in'
     $('#login-error').textContent = ''
   }
   $('#logout').onclick = () => {
     sessionStorage.removeItem('crew-pin')
     sessionStorage.removeItem('crew-role')
+    sessionStorage.removeItem('crew-coordinator')
+    sessionStorage.removeItem('crew-name')
     location.reload()
   }
 
@@ -285,11 +364,14 @@ function showLogin() {
       $('#console').classList.remove('hidden')
       $('#crew-user').classList.remove('hidden')
       $('#admin-tools').classList.toggle('hidden', role !== 'admin')
+      $('#score-format-tools').classList.toggle('hidden', role !== 'admin')
       $('#role-label').textContent = role === 'admin' ? 'EVENT ADMIN' : 'COORDINATOR'
       refresh()
     }).catch(() => {
       sessionStorage.removeItem('crew-pin')
       sessionStorage.removeItem('crew-role')
+      sessionStorage.removeItem('crew-coordinator')
+      sessionStorage.removeItem('crew-name')
       pin = ''
     })
   }
@@ -305,7 +387,11 @@ function openScore(team, game) {
   html += format.map((criterion) => `<label>${esc(criterion.label)} <span class="criterion-max">/ ${criterion.max} pts</span><input type="number" min="0" max="${criterion.max}" step="1" inputmode="numeric" data-score-criterion="${esc(criterion.id)}" value="${old ? Number(values[criterion.id] || 0) : 0}"></label>`).join('')
   const selectedCoordinator = sessionStorage.getItem('crew-name') || ''
   const hasCoordinators = (state.coordinators || []).length > 0
-  html += `<div class="live-calculation"><span>Calculated score</span><strong id="calc-score">${old ? old.score : '0'}<small> / ${maximum(game)}</small></strong></div><label>Your name<select id="entry-by" ${hasCoordinators ? '' : 'disabled'}>${coordinatorOptions(selectedCoordinator)}</select></label><p id="score-error" class="form-error"></p><div class="modal-actions"><button id="save-score" class="button button-dark" type="button">Save score <span>→</span></button>${old ? '<button id="clear-score" class="button button-light" type="button">Clear score</button>' : ''}</div>`
+  const entryOptions = role === 'admin' && !hasCoordinators
+    ? '<option value="Admin" selected>Event Admin</option>'
+    : coordinatorOptions(selectedCoordinator)
+  const entryDisabled = role === 'admin' && hasCoordinators ? '' : 'disabled'
+  html += `<div class="live-calculation"><span>Calculated score</span><strong id="calc-score">${old ? old.score : '0'}<small> / ${maximum(game)}</small></strong></div><label>Your name<select id="entry-by" ${entryDisabled}>${entryOptions}</select></label><p id="score-error" class="form-error"></p><div class="modal-actions"><button id="save-score" class="button button-dark" type="button">Save score <span>→</span></button>${old ? '<button id="clear-score" class="button button-light" type="button">Clear score</button>' : ''}</div>`
   $('#score-form-body').innerHTML = html
 
   const calculate = () => {
@@ -453,10 +539,14 @@ $('#rank-toggle')?.addEventListener('change', async (event) => {
 $('#add-coordinator')?.addEventListener('submit', async (event) => {
   event.preventDefault()
   try {
-    await api('/api/coordinators', { method: 'POST', body: JSON.stringify({ name: $('#coordinator-input').value }) })
+    await api('/api/coordinators', {
+      method: 'POST',
+      body: JSON.stringify({ name: $('#coordinator-input').value, pin: $('#coordinator-pin').value }),
+    })
     $('#coordinator-input').value = ''
+    $('#coordinator-pin').value = ''
     await refresh()
-    toast('Coordinator added')
+    toast('Coordinator added · assign teams to enable sign-in')
   } catch (error) {
     toast(error.message)
   }
@@ -475,7 +565,7 @@ $('#csv-file')?.addEventListener('change', async (event) => {
   }
 })
 $('#csv-apply')?.addEventListener('click', async () => {
-  const by = sessionStorage.getItem('crew-name')
+  const by = sessionStorage.getItem('crew-name') || (role === 'admin' ? 'Admin' : '')
   if (!by) {
     toast('Enter your name before applying scores')
     return
