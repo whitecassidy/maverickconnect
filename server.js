@@ -5,7 +5,7 @@ const { calculateScore, validateScore } = require('./scoring');
 const { parseCsv } = require('./csv');
 
 const app = express();
-const PORT = Number(process.env.PORT || 3000);
+const PORT = Number(process.env.PORT || 3001);
 const CREW_PIN = process.env.CREW_PIN || '1234';
 const ADMIN_PIN = process.env.ADMIN_PIN || '9999';
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'e.karthickraja2004@gmail.com').toLowerCase();
