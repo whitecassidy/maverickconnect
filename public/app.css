@@ -658,3 +658,224 @@
   .projector-display .leaderboard.is-ranking-reveal .reveal-rank,
   .projector-display #moment-copy { animation: none !important; transition: none !important; }
 }
+
+.projector-display .shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: calc(100dvh - 54px);
+  padding: 12px 20px 8px;
+}
+
+.projector-display .hero {
+  display: flex;
+  flex: 0 0 164px;
+  align-items: center;
+  justify-content: space-between;
+  height: 164px;
+  min-height: 164px;
+  margin: 0;
+  padding: 14px clamp(22px, 4vw, 48px);
+  overflow: hidden;
+  color: #f8f5e9;
+  background:
+    radial-gradient(circle at 73% 46%, rgba(218, 151, 93, .24), transparent 20%),
+    linear-gradient(112deg, #153a34 0%, #214b40 55%, #315b45 100%);
+  border: 1px solid rgba(48, 84, 66, .28);
+  border-radius: 18px;
+  box-shadow: 0 14px 34px rgba(26, 57, 47, .13);
+}
+
+.projector-display .hero-copy {
+  z-index: 1;
+  max-width: min(68%, 690px);
+}
+
+.projector-display .hero .eyebrow {
+  margin-bottom: 9px;
+  color: #d7dfa8;
+}
+
+.projector-display .hero h1 {
+  font-size: clamp(38px, 4.4vw, 54px);
+  line-height: .94;
+}
+
+.projector-display .hero h1 em {
+  color: #e8bf72;
+}
+
+.projector-display .hero-note {
+  margin: 9px 0 0;
+  color: #d4dfd1;
+  font-size: 11px;
+  letter-spacing: .01em;
+}
+
+.projector-display .hero-aside {
+  z-index: 2;
+  flex: 0 0 174px;
+  width: 174px;
+  padding: 3px 0 0 20px;
+  border-color: rgba(238, 243, 221, .28);
+  color: #d8e2d4;
+}
+
+.projector-display .date-label {
+  color: #b8c7b0;
+}
+
+.projector-display .hero-aside > strong {
+  margin-top: 4px;
+  color: #fff9e9;
+  font-size: 36px;
+}
+
+.projector-display .hero-aside > span:nth-of-type(2) {
+  color: #d4dfd1;
+}
+
+.projector-display .score-progress {
+  margin-top: 13px;
+}
+
+.projector-display .score-progress b {
+  color: #e8bf72;
+}
+
+.projector-display .progress-track {
+  background: rgba(244, 245, 228, .2);
+}
+
+.projector-display .progress-track span {
+  background: #e8bf72;
+}
+
+.projector-display .hero-art {
+  top: -224px;
+  right: 172px;
+  width: 450px;
+  height: 450px;
+  opacity: .28;
+  pointer-events: none;
+}
+
+.projector-display .orbit {
+  border-color: #d9dfa7;
+}
+
+.projector-display .sun {
+  background: linear-gradient(135deg, #ecc77b, #d96b4f);
+}
+
+.projector-display .art-star,
+.projector-display .art-label {
+  color: #e9d79b;
+}
+
+.projector-display .board-section {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-rows: 36px 34px 22px 24px 0px 18px minmax(0, 1fr) 16px;
+  gap: 5px;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+}
+
+.projector-display .section-heading h2 {
+  font-size: 25px;
+}
+
+@media (max-width: 760px) {
+  .projector-display .shell {
+    height: calc(100dvh - 62px);
+    gap: 9px;
+    padding: 8px 10px 7px;
+  }
+
+  .projector-display .hero {
+    flex-basis: 132px;
+    height: 132px;
+    min-height: 132px;
+    padding: 12px 16px;
+    border-radius: 14px;
+  }
+
+  .projector-display .hero-copy {
+    max-width: calc(100% - 112px);
+  }
+
+  .projector-display .hero .eyebrow {
+    margin-bottom: 7px;
+    font-size: 8px;
+  }
+
+  .projector-display .hero h1 {
+    font-size: clamp(30px, 7.5vw, 40px);
+  }
+
+  .projector-display .hero-note {
+    display: none;
+  }
+
+  .projector-display .hero-aside {
+    display: flex;
+    flex: 0 0 108px;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 108px;
+    margin: 0;
+    padding: 3px 0 0 11px;
+    border-top: 0;
+    border-left: 1px solid rgba(238, 243, 221, .28);
+    grid-template-columns: none;
+  }
+
+  .projector-display .date-label {
+    font-size: 6px;
+    letter-spacing: .06em;
+    white-space: nowrap;
+  }
+
+  .projector-display .hero-aside > strong {
+    grid-column: auto;
+    grid-row: auto;
+    font-size: 28px;
+  }
+
+  .projector-display .hero-aside > span:nth-of-type(2) {
+    align-self: auto;
+    margin: 0;
+    font-size: 9px;
+    white-space: nowrap;
+  }
+
+  .projector-display .score-progress {
+    margin-top: 7px;
+  }
+
+  .projector-display .score-progress > div:first-child {
+    flex-direction: row;
+    gap: 3px;
+    white-space: nowrap;
+  }
+
+  .projector-display .score-progress > div:first-child,
+  .projector-display .score-progress b {
+    font-size: 8px;
+  }
+
+  .projector-display .hero-art {
+    top: -114px;
+    right: -98px;
+    width: 270px;
+    height: 270px;
+    opacity: .2;
+  }
+
+  .projector-display .board-section {
+    grid-template-rows: 32px 32px 18px 21px 0px 16px minmax(0, 1fr) 14px;
+    gap: 3px;
+  }
+}
