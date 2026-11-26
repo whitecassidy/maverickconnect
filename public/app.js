@@ -43,6 +43,7 @@ const coordinatorOptions = (selected = '') => {
 }
 const maximum = (game) => game === 0 ? 300 : gameFormat(game).reduce((sum, criterion) => sum + criterion.max, 0)
 const name = (team) => state.names[team] || `Team ${team}`
+const teamIcon = (team) => ['✦', '✧', '◆', '◇', '●', '○', '■', '□', '▲', '△', '▼', '▽', '⬟', '⬢', '⬡', '⬠', '⬣', '⬤', '◈', '◉', '⊙', '⊚', '⊕', '⊗', '⊛', '⌖', '⌘', '✣', '✳', '✴'][(team - 1) % 30]
 const fmtAgo = (at) => {
   if (!at) return '—'
   const seconds = Math.max(0, Math.floor((Date.now() - at) / 1000))
@@ -136,7 +137,7 @@ function drawDisplay() {
   if (state.ranked && activeGame === 0) {
     const leaders = data.filter((item) => item.score !== null).slice(0, 3)
     const order = [leaders[1], leaders[0], leaders[2]]
-    podium.innerHTML = order.map((item, index) => item ? `<article class="podium-card place-${index === 0 ? 'silver' : index === 1 ? 'gold' : 'bronze'}"><span class="podium-place">${index === 0 ? '02' : index === 1 ? '01' : '03'} <i>${index === 0 ? 'SILVER' : index === 1 ? 'FIRST PLACE' : 'BRONZE'}</i></span><span class="podium-avatar">${esc(name(item.team).slice(0, 1))}</span><b>${esc(name(item.team))}</b><strong>${item.score}<small> PTS</small></strong><span class="podium-base"></span></article>` : '').join('')
+    podium.innerHTML = order.map((item, index) => item ? `<article class="podium-card place-${index === 0 ? 'silver' : index === 1 ? 'gold' : 'bronze'}"><span class="podium-place">${index === 0 ? '02' : index === 1 ? '01' : '03'} <i>${index === 0 ? 'SILVER' : index === 1 ? 'FIRST PLACE' : 'BRONZE'}</i></span><span class="podium-avatar" aria-hidden="true">${teamIcon(item.team)}</span><b>${esc(name(item.team))}</b><strong>${item.score}<small> PTS</small></strong><span class="podium-base"></span></article>` : '').join('')
   }
 
   const list = $('#leaderboard')
@@ -155,7 +156,7 @@ function drawDisplay() {
     const scoreContent = activeGame
       ? renderCriteriaBreakdown(item.team, activeGame)
       : `<div class="score-chips">${scoreChips(item.team)}</div>`
-    return `<article class="team-row${motionClass}" data-team="${item.team}" style="--row-index:${Math.min(index, 12)}"><div class="team-identity"><span class="rank-number ${rank <= 3 && state.ranked ? 'rank-top' : ''}">${state.ranked ? rank : String(item.team).padStart(2, '0')}</span><span class="team-avatar">${esc(name(item.team).slice(0, 1))}</span><span><b>${esc(name(item.team))}</b></span></div><div class="team-scores ${activeGame ? 'is-round' : ''}">${scoreContent}<div class="team-progress"><span style="width:${Math.min(100, (item.score || 0) / max * 100)}%"></span></div></div><strong class="team-total ${item.score === null ? 'muted' : ''}">${item.score === null ? '—' : item.score}<small> / ${max}</small></strong></article>`
+    return `<article class="team-row${motionClass}" data-team="${item.team}" style="--row-index:${Math.min(index, 12)}"><div class="team-identity"><span class="rank-number ${rank <= 3 && state.ranked ? 'rank-top' : ''}">${state.ranked ? rank : String(item.team).padStart(2, '0')}</span><span class="team-avatar" aria-hidden="true">${teamIcon(item.team)}</span><span><b>${esc(name(item.team))}</b></span></div><div class="team-scores ${activeGame ? 'is-round' : ''}">${scoreContent}<div class="team-progress"><span style="width:${Math.min(100, (item.score || 0) / max * 100)}%"></span></div></div><strong class="team-total ${item.score === null ? 'muted' : ''}">${item.score === null ? '—' : item.score}<small> / ${max}</small></strong></article>`
   }).join('') || '<p class="empty-state">Waiting for the teams to take the floor.</p>'
   displayHistory = new Map(data.map((item) => [item.team, { score: item.score, rank: item.rank }]))
   displayHistoryView = viewKey
