@@ -3,7 +3,8 @@
 # dependencies
 /node_modules
 
-# SQLite runtime sidecars
+# Local SQLite backups and runtime sidecars
+*.db
 *.db-shm
 *.db-wal
 

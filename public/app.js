@@ -232,29 +232,35 @@ function drawCrew() {
 }
 
 async function refresh() {
-  if (document.body.dataset.view === 'crew' && !pin) return
+  if (document.body.dataset.view === 'crew' && !pin) return false
   try {
     state = await api('/api/state')
     drawDisplay()
     if ($('#admin-tools')) $('#admin-tools').classList.toggle('hidden', role !== 'admin')
+    return true
   } catch (error) {
     if (document.body.dataset.view !== 'crew' || $('#login-panel')?.classList.contains('hidden')) toast(error.message)
+    return false
   }
 }
 
 function initStream() {
-  const stream = new EventSource('/api/stream')
-  stream.onopen = () => {
-    const connection = $('#connection')
-    if (connection) connection.textContent = 'Live now'
-    document.querySelector('.live-pill')?.classList.add('connected')
+  const connection = $('#connection')
+  let refreshing = false
+  const update = async () => {
+    if (refreshing || document.hidden) return
+    refreshing = true
+    const connected = document.body.dataset.view === 'crew' && !pin
+      ? await api('/api/coordinator-options').then(() => true).catch(() => false)
+      : await refresh()
+    if (connection) connection.textContent = connected ? 'Live now' : 'Reconnecting'
+    document.querySelector('.live-pill')?.classList.toggle('connected', connected)
+    refreshing = false
   }
-  stream.onerror = () => {
-    const connection = $('#connection')
-    if (connection) connection.textContent = 'Reconnecting'
-    document.querySelector('.live-pill')?.classList.remove('connected')
-  }
-  stream.addEventListener('change', refresh)
+  setInterval(update, 5000)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) update()
+  })
 }
 
 $$('.tab').forEach((button) => button.addEventListener('click', () => {

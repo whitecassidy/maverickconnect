@@ -1,43 +1,30 @@
-# Fieldnotes Live Leaderboard
+# Maverick Connect IQ Leaderboard
 
-A live event scoreboard and crew console built with Node.js, Express and SQLite. Scores persist in `data.db`; browsers receive updates over Server-Sent Events.
+A projector-ready event scoreboard and coordinator console built with Next.js. The API runs as Vercel Route Handlers, event data is stored in Neon Postgres, and clients refresh the live board with lightweight polling.
 
-## Start
+## Local development
 
-Requires Node.js 20 or newer.
+Requires Node.js 20.9 or newer.
 
 ```sh
-npm install
-CREW_PIN=1234 ADMIN_PIN=9999 ADMIN_EMAIL=e.karthickraja2004@gmail.com node server.js
+pnpm install
+pnpm dev
 ```
 
-Open `http://localhost:3000` for the public display and `http://localhost:3000/crew` for coordinator access. The coordinator PIN is shared; the admin uses `ADMIN_PIN` and the configured `ADMIN_EMAIL`. Change both PINs before running a real event. The default PINs are for local preview only.
+Open `/` for the display and `/crew` for coordinator access. The Neon integration supplies `DATABASE_URL`. Local preview uses the default admin PIN `9999` and `e.karthickraja2004@gmail.com`; configure secure values before deployment.
 
-For local Wi-Fi, find your laptop's private IPv4 address in network settings (or with `ipconfig` on Windows, `ip addr` on Linux, or `ifconfig` on macOS). Other devices on the same network can open `http://<laptop-ip>:3000`. Allow incoming connections to port 3000 in the host firewall.
+## Vercel deployment
 
-## Crew
+Connect the project to Vercel and attach its Neon integration so `DATABASE_URL` is available to the app. Add `ADMIN_PIN` (6–64 characters) and `ADMIN_EMAIL` in the project’s Vercel environment variables for Production and Preview, then redeploy. Production deliberately does not fall back to a public default admin PIN. Coordinator accounts and scores are persisted in Neon and are shared across deployments.
 
-Crew members sign in with `CREW_PIN`; score rows are independently keyed by team and round. Admins sign in with the exact `ADMIN_EMAIL` plus `ADMIN_PIN` to edit team count, reveal/hide rankings, and add/remove coordinator roster names. Coordinator roster entries are an event roster, while coordinators share the event crew PIN. Use HTTPS when hosting outside a trusted local network.
+The existing coordinator roster and event configuration have been copied from the local SQLite database into Neon. The SQLite database file is retained locally as a backup and is no longer used by the app.
 
-## Deploy
+## Coordinator access
 
-The service listens on `0.0.0.0` and honors the `PORT` environment variable. Deploy on a persistent-disk Node host such as Railway or Render; mount persistent storage and set `DB_FILE` to a path on that disk so the SQLite file survives redeploys. Configure `CREW_PIN`, `ADMIN_PIN`, and `ADMIN_EMAIL` as deployment environment variables. SQLite on ephemeral serverless storage is not durable.
-
-## Reset
-
-Stop the server, remove `data.db` (and its `data.db-shm` / `data.db-wal` companions if present), then start it again. It will create a fresh database with 30 teams and hidden rankings. A starter template is not supplied with real team scores; enter scores from the crew console or upload CSV.
+Admins sign in with the configured email and PIN. Add coordinators, assign teams, and set each coordinator’s personal PIN from the coordinator console. Coordinators can enter scores only for teams assigned to their account. The display and coordinator console refresh data every five seconds; no separate API service or server-sent-events connection is required.
 
 ## Tests
 
 ```sh
-npm test
+pnpm test
 ```
-
-## Manual check
-
-1. Open the display and `/crew` in two browser windows. Sign in on the crew window.
-2. Enter a crew name, save a round score, and confirm it appears in the public display within a second.
-3. Sign in as admin with the configured email and PIN; toggle rankings, then change the team count.
-4. Add a coordinator roster name and remove it again.
-5. Upload a CSV with a header, valid teams, an unknown team, and an invalid score; inspect preview skips, apply, and check the display.
-6. Re-edit an existing score and use Clear score to return it to Pending.
