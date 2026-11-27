@@ -599,7 +599,7 @@
 .projector-display .rank-top { color: #bf5945; }
 .projector-display .team-avatar { display: none; }
 .projector-display .team-identity > span:last-child { min-width: 0; }
-.projector-display .team-identity b { display: block; max-width: 76px; overflow: hidden; color: var(--ink); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.projector-display .team-identity b { display: block; max-width: 120px; overflow: hidden; color: var(--ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .projector-display .team-scores { min-width: 0; }
 .projector-display .score-chip.scored { background: #e8f0e3; color: #365c46; }
 .projector-display .score-chip.pending { background: #f3f4ef; color: #8a9790; }
@@ -1021,6 +1021,7 @@
 .projector-display .list-head,
 .projector-display .board-footer { color: #a4adb8; }
 .projector-display .shell { gap: 7px; }
+.projector-display .hero { display: none !important; }
 .projector-display .board-section {
   grid-template-rows: 30px 29px 0 0 0 16px minmax(0, 1fr) 13px;
   gap: 4px;
@@ -1068,8 +1069,9 @@
 }
 .projector-display .team-row {
   min-width: 0;
-  padding: 3px 8px;
-  gap: 6px;
+  min-height: 32px;
+  padding: 5px 10px;
+  gap: 7px;
   background: #151922;
   border-color: #2b313c;
   border-radius: 7px;
@@ -1101,5 +1103,10 @@
   .projector-display .board-section.is-round-view .leaderboard { grid-template-rows: none; grid-auto-rows: minmax(48px, auto); }
 }
 
-.projector-display .hero .eyebrow,
-.projector-display .hero .hero-note { display: none !important; }
+.projector-display .hero { display: none !important; }
+.projector-display .board-section.is-round-view .leaderboard {
+  grid-auto-flow: column;
+  grid-template-columns: repeat(var(--board-columns, 3), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--board-rows, 10), minmax(0, 1fr));
+  overflow: hidden;
+}
