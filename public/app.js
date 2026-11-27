@@ -148,7 +148,7 @@ function drawDisplay() {
 
   const list = $('#leaderboard')
   const compact = window.matchMedia('(max-width: 760px)').matches
-  const columns = Math.max(1, Math.min(2, Math.floor(window.innerWidth / (compact ? 180 : 300))))
+  const columns = Math.max(1, Math.min(compact ? 2 : 3, Math.floor(window.innerWidth / (compact ? 180 : 270))))
   list.style.setProperty('--board-columns', columns)
   list.style.setProperty('--board-rows', Math.ceil(state.teams / columns))
   list.innerHTML = data.map((item, index) => {
