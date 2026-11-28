@@ -141,17 +141,37 @@ function drawCrew() {
   }
 
   if (role === 'admin') {
-    $('#team-setting').value = state.teams
+    const teamSetting = $('#team-setting')
+    if (document.activeElement !== teamSetting && !teamSetting.dataset.dirty) teamSetting.value = state.teams
     $('#rank-toggle').checked = state.ranked
     drawProjectorControl()
-    const roster = state.coordinatorRoster || []
-    $('#coordinator-list').innerHTML = roster.map((coordinator) => {
+    drawCoordinatorRoster()
+  }
+  if (role === 'admin') drawFormatEditor()
+}
+
+// The console refreshes every few seconds. Rebuilding the roster each time would
+// collapse an open "Manage PIN and team access" panel and drop unsaved team
+// ticks, so only re-render when the roster really changed and nobody is editing.
+let rosterSignature = ''
+let rosterEditing = false
+function drawCoordinatorRoster() {
+  const list = $('#coordinator-list')
+  if (!list) return
+  const roster = state.coordinatorRoster || []
+  const signature = JSON.stringify([roster, state.teams, state.names])
+  if (signature === rosterSignature || rosterEditing) return
+  const openPanels = new Set([...list.querySelectorAll('details[open] .coordinator-access-form')].map((form) => form.dataset.coordinator))
+  rosterSignature = signature
+  {
+    list.innerHTML = roster.map((coordinator) => {
       const assignmentText = coordinator.teams.length ? `${coordinator.teams.length} team${coordinator.teams.length === 1 ? '' : 's'} assigned` : 'No teams assigned'
-      return `<article class="coordinator-card"><div class="coordinator-card-top"><span><b>${esc(coordinator.name)}</b><small>${coordinator.hasPin ? 'Personal PIN set' : 'Personal PIN required'} · ${assignmentText}</small></span><button class="text-button" type="button" aria-label="Remove ${esc(coordinator.name)}" data-remove="${encodeURIComponent(coordinator.name)}">Remove</button></div><details class="coordinator-access"><summary>Manage PIN and team access</summary><form class="coordinator-access-form" data-coordinator="${encodeURIComponent(coordinator.name)}"><label>Personal PIN<input type="password" inputmode="numeric" minlength="6" maxlength="64" data-access-pin placeholder="${coordinator.hasPin ? 'Leave blank to keep current' : 'Set a PIN with 6+ characters'}" ${coordinator.hasPin ? '' : 'required'}></label><fieldset class="team-assignments"><legend>Assigned teams</legend><div class="assignment-grid">${Array.from({ length: state.teams }, (_, index) => index + 1).map((team) => `<label class="team-assignment"><input type="checkbox" value="${team}" ${coordinator.teams.includes(team) ? 'checked' : ''}><span>${esc(name(team))}</span></label>`).join('')}</div></fieldset><button class="button button-dark button-small" type="submit">Save access</button></form></details></article>`
+      return `<article class="coordinator-card"><div class="coordinator-card-top"><span><b>${esc(coordinator.name)}</b><small>${coordinator.hasPin ? 'Personal PIN set' : 'Personal PIN required'} · ${assignmentText}</small></span><button class="text-button" type="button" aria-label="Remove ${esc(coordinator.name)}" data-remove="${encodeURIComponent(coordinator.name)}">Remove</button></div><details class="coordinator-access"${openPanels.has(encodeURIComponent(coordinator.name)) ? ' open' : ''}><summary>Manage PIN and team access</summary><form class="coordinator-access-form" data-coordinator="${encodeURIComponent(coordinator.name)}"><label>Personal PIN<input type="password" inputmode="numeric" minlength="6" maxlength="64" data-access-pin placeholder="${coordinator.hasPin ? 'Leave blank to keep current' : 'Set a PIN with 6+ characters'}" ${coordinator.hasPin ? '' : 'required'}></label><fieldset class="team-assignments"><legend>Assigned teams</legend><div class="assignment-grid">${Array.from({ length: state.teams }, (_, index) => index + 1).map((team) => `<label class="team-assignment"><input type="checkbox" value="${team}" ${coordinator.teams.includes(team) ? 'checked' : ''}><span>${esc(name(team))}</span></label>`).join('')}</div></fieldset><button class="button button-dark button-small" type="submit">Save access</button></form></details></article>`
     }).join('') || '<p class="empty-state">No coordinators added yet.</p>'
     $$('[data-remove]').forEach((button) => button.onclick = async () => {
       try {
         await api(`/api/coordinators/${button.dataset.remove}`, { method: 'DELETE' })
+        rosterEditing = false
         await refresh()
         toast('Coordinator removed')
       } catch (error) {
@@ -166,6 +186,8 @@ function drawCrew() {
           method: 'PATCH',
           body: JSON.stringify({ pin: form.querySelector('[data-access-pin]').value, teams }),
         })
+        rosterEditing = false
+        rosterSignature = ''
         await refresh()
         toast('Coordinator access saved')
       } catch (error) {
@@ -173,8 +195,11 @@ function drawCrew() {
       }
     }))
   }
-  if (role === 'admin') drawFormatEditor()
 }
+// Unsaved PIN or team changes pause roster refreshes until saved.
+document.addEventListener('input', (event) => {
+  if (event.target.closest?.('.coordinator-access-form')) rosterEditing = true
+})
 
 // ---------- projector control (admin) ----------
 let durationsDirty = false
@@ -590,9 +615,11 @@ $('#reset-scores')?.addEventListener('click', async () => {
     toast(error.message)
   }
 })
+$('#team-setting')?.addEventListener('input', (event) => { event.target.dataset.dirty = 'true' })
 $('#save-teams')?.addEventListener('click', async () => {
   try {
     await api('/api/config', { method: 'PUT', body: JSON.stringify({ teams: Number($('#team-setting').value) }) })
+    delete $('#team-setting').dataset.dirty
     toast('Team count updated')
     await refresh()
   } catch (error) {
