@@ -3,6 +3,7 @@ import { and, asc, desc, eq, lte, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { calculateScore, DEFAULT_SCORE_FORMATS, normalizeScoreFormat, validateScore } from '@/scoring'
 import { parseCsv } from '@/csv'
+import { buildBoard, DISPLAY_MODES, normalizeRounds, parseSettings, ROUNDS } from '@/leaderboard'
 import { db } from '@/lib/db'
 import { config, coordinatorTeams, coordinators, scores, teams } from '@/lib/db/schema'
 
@@ -26,6 +27,72 @@ const adminEmail = () => (process.env.ADMIN_EMAIL || (process.env.NODE_ENV === '
 async function getConfig(key: string, fallback: string) {
   const [row] = await db.select({ value: config.value }).from(config).where(eq(config.key, key)).limit(1)
   return row?.value ?? fallback
+}
+
+async function getAllConfig(): Promise<Record<string, string>> {
+  const rows = await db.select().from(config)
+  return Object.fromEntries(rows.map((row) => [row.key, row.value]))
+}
+
+async function setConfig(key: string, value: string) {
+  await db.insert(config).values({ key, value }).onConflictDoUpdate({ target: config.key, set: { value } })
+}
+
+const DEFAULT_TIMER_SECONDS: Record<number, number> = { 1: 600, 2: 600, 3: 600 }
+type TimerState = { round: number; duration: number; running: boolean; endsAt: number | null; remaining: number; sound: boolean }
+
+function parseTimerDurations(value: string | undefined): Record<number, number> {
+  try {
+    const parsed = JSON.parse(value || '{}')
+    return Object.fromEntries(ROUNDS.map((round: number) => {
+      const seconds = Number(parsed[round])
+      return [round, Number.isInteger(seconds) && seconds >= 10 && seconds <= 7200 ? seconds : DEFAULT_TIMER_SECONDS[round]]
+    }))
+  } catch {
+    return { ...DEFAULT_TIMER_SECONDS }
+  }
+}
+
+function parseTimer(value: string | undefined): TimerState | null {
+  try {
+    const timer = JSON.parse(value || 'null')
+    if (!timer || !ROUNDS.includes(Number(timer.round))) return null
+    return {
+      round: Number(timer.round),
+      duration: Number(timer.duration) || 0,
+      running: Boolean(timer.running),
+      endsAt: timer.endsAt ? Number(timer.endsAt) : null,
+      remaining: Math.max(0, Number(timer.remaining) || 0),
+      sound: timer.sound !== false,
+    }
+  } catch {
+    return null
+  }
+}
+
+async function getBoard() {
+  const [configMap, teamCount, teamRows, scoreRows, formats] = await Promise.all([
+    getAllConfig(),
+    getTeamCount(),
+    db.select().from(teams),
+    db.select({ team: scores.team, game: scores.game, score: scores.score, at: scores.at }).from(scores),
+    getScoreFormats(),
+  ])
+  const board = buildBoard({
+    teamCount,
+    names: Object.fromEntries(teamRows.map((row) => [row.id, row.name])),
+    scores: scoreRows,
+    formats,
+    settings: parseSettings(configMap),
+  })
+  const timer = parseTimer(configMap.timer)
+  const durations = parseTimerDurations(configMap.timerDurations)
+  return json({
+    ...board,
+    timer: timer ? { ...timer, name: board.rounds[timer.round - 1].name } : null,
+    timerDurations: durations,
+    timerSound: configMap.timerSound !== 'false',
+  })
 }
 
 async function getScoreFormats(): Promise<ScoreFormats> {
@@ -111,14 +178,20 @@ async function getState(request: Request) {
   }
 
   const teamCount = await getTeamCount()
-  const ranked = (await getConfig('ranked', 'false')) === 'true'
+  const configMap = await getAllConfig()
+  const settings = parseSettings(configMap)
+  const ranked = settings.ranking
   const allTeamIds = Array.from({ length: teamCount }, (_, index) => index + 1)
   const visibleTeams = identity?.role === 'coordinator' ? identity.teams : allTeamIds
   const visibleSet = new Set(visibleTeams)
   const teamRows = await db.select().from(teams)
   const names = Object.fromEntries(teamRows.filter((row) => visibleSet.has(row.id)).map((row) => [row.id, row.name]))
   const scoreRows = await db.select().from(scores).where(lte(scores.team, teamCount)).orderBy(desc(scores.at))
-  const visibleScores = scoreRows.filter((row) => visibleSet.has(row.team)).map((row) => ({ ...row, detail: row.detail || {} }))
+  // Anonymous callers (the public display) never receive scores for unrevealed rounds.
+  const revealedSet = new Set(settings.revealedRounds)
+  const visibleScores = scoreRows
+    .filter((row) => visibleSet.has(row.team) && (identity || revealedSet.has(row.game)))
+    .map((row) => ({ ...row, detail: row.detail || {} }))
   const latestScore = visibleScores[0]
   const coordinatorNames = identity
     ? identity.role === 'admin'
@@ -146,6 +219,12 @@ async function getState(request: Request) {
     coordinators: coordinatorNames,
     coordinatorRoster,
     scoreFormats: await getScoreFormats(),
+    settings: identity ? {
+      ...settings,
+      timer: parseTimer(configMap.timer),
+      timerDurations: parseTimerDurations(configMap.timerDurations),
+      timerSound: configMap.timerSound !== 'false',
+    } : { ranking: settings.ranking, revealedRounds: settings.revealedRounds },
   })
 }
 
@@ -179,6 +258,46 @@ async function handle(request: Request, context: RouteContext) {
   const method = request.method
 
   if (method === 'GET' && resource === 'state') return getState(request)
+  if (method === 'GET' && resource === 'board') return getBoard()
+
+  if (resource === 'timer' && method === 'PUT') {
+    const access = await requireIdentity(request, true)
+    if ('response' in access) return access.response
+    const body = await getBody(request)
+    const configMap = await getAllConfig()
+    const durations = parseTimerDurations(configMap.timerDurations)
+    const current = parseTimer(configMap.timer)
+    const now = Date.now()
+    const remainingNow = (timer: TimerState) => timer.running && timer.endsAt ? Math.max(0, timer.endsAt - now) : timer.remaining
+    let next: TimerState | null = current
+    const action = String(body.action || '')
+    if (action === 'start') {
+      const round = Number(body.round)
+      if (!ROUNDS.includes(round)) return error('Choose a valid round.', 400)
+      const duration = durations[round] * 1000
+      next = { round, duration, running: true, endsAt: now + duration, remaining: duration, sound: configMap.timerSound !== 'false' }
+    } else if (!current && action !== 'clear') {
+      return error('Start a round timer first.', 400)
+    } else if (current && action === 'pause') {
+      next = { ...current, running: false, endsAt: null, remaining: remainingNow(current) }
+    } else if (current && action === 'resume') {
+      const remaining = remainingNow(current)
+      next = remaining > 0 ? { ...current, running: true, endsAt: now + remaining, remaining } : current
+    } else if (current && action === 'reset') {
+      next = { ...current, running: false, endsAt: null, remaining: current.duration }
+    } else if (current && action === 'add') {
+      const seconds = Number(body.seconds)
+      if (!Number.isInteger(seconds) || Math.abs(seconds) > 3600) return error('Adjust the timer by up to 60 minutes.', 400)
+      const remaining = Math.max(0, remainingNow(current) + seconds * 1000)
+      next = { ...current, duration: Math.max(remaining, current.duration + seconds * 1000), remaining, endsAt: current.running ? now + remaining : null }
+    } else if (action === 'clear') {
+      next = null
+    } else {
+      return error('Unknown timer action.', 400)
+    }
+    await setConfig('timer', next ? JSON.stringify(next) : 'null')
+    return json({ ok: true, timer: next })
+  }
   if (method === 'GET' && resource === 'coordinator-options') {
     const roster = await db.select({ name: coordinators.name, pinHash: coordinators.pinHash }).from(coordinators).where(sql`${coordinators.pinHash} <> ''`).orderBy(asc(coordinators.name))
     const ready = await Promise.all(roster.map(async (coordinator) => ({ coordinator, assigned: await getCoordinatorTeams(coordinator.name) })))
@@ -321,6 +440,54 @@ async function handle(request: Request, context: RouteContext) {
     if (body.ranked !== undefined) {
       const value = body.ranked ? 'true' : 'false'
       await db.insert(config).values({ key: 'ranked', value }).onConflictDoUpdate({ target: config.key, set: { value } })
+    }
+    const settings = parseSettings(await getAllConfig())
+    if (body.revealedRounds !== undefined) {
+      const rounds = normalizeRounds(body.revealedRounds)
+      if (!rounds) return error('Choose valid rounds to reveal.', 400)
+      await setConfig('revealedRounds', JSON.stringify(rounds))
+      settings.revealedRounds = rounds
+    }
+    if (body.revealRound !== undefined) {
+      const round = Number(body.revealRound)
+      if (!ROUNDS.includes(round)) return error('Choose a valid round to reveal.', 400)
+      const rounds = normalizeRounds([...settings.revealedRounds, round]) as number[]
+      await setConfig('revealedRounds', JSON.stringify(rounds))
+      // A cue lets every display play the same countdown before the scores decrypt.
+      await setConfig('revealCue', body.countdown ? JSON.stringify({ round, at: Date.now() }) : '')
+      settings.revealedRounds = rounds
+    }
+    if (body.animations !== undefined) await setConfig('animations', body.animations ? 'true' : 'false')
+    if (body.timerSound !== undefined) await setConfig('timerSound', body.timerSound ? 'true' : 'false')
+    if (body.displayMode !== undefined) {
+      if (!DISPLAY_MODES.includes(body.displayMode)) return error('Choose a valid display mode.', 400)
+      await setConfig('displayMode', body.displayMode)
+    }
+    if (body.currentRound !== undefined) {
+      const round = Number(body.currentRound)
+      if (round !== 0 && !ROUNDS.includes(round)) return error('Choose a valid current round.', 400)
+      await setConfig('currentRound', String(round))
+    }
+    if (body.timerDurations !== undefined) {
+      const input = body.timerDurations || {}
+      const durations = parseTimerDurations(await getConfig('timerDurations', '{}'))
+      for (const round of ROUNDS) {
+        if (input[round] === undefined) continue
+        const seconds = Number(input[round])
+        if (!Number.isInteger(seconds) || seconds < 10 || seconds > 7200) return error('Round timers must be between 10 seconds and 120 minutes.', 400)
+        durations[round] = seconds
+      }
+      await setConfig('timerDurations', JSON.stringify(durations))
+    }
+    if (body.champion !== undefined) {
+      if (body.champion === 'announce') {
+        const ranking = body.ranked !== undefined ? Boolean(body.ranked) : settings.ranking
+        if (!ranking) return error('Publish rankings before announcing the champion.', 400)
+        if (!settings.revealedRounds.length) return error('Reveal at least one round before announcing the champion.', 400)
+        await setConfig('championCue', String(Date.now()))
+      } else {
+        await setConfig('championCue', '0')
+      }
     }
     return json({ ok: true })
   }

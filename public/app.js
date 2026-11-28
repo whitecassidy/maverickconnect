@@ -21,10 +21,7 @@ let adminMode = false
 let csvRows = []
 let formatGame = 1
 let formatDraft = null
-let displayHistory = null
-let displayHistoryView = null
-let revealTopTen = false
-let momentTimer = null
+let clockOffset = 0
 
 const $ = (selector) => document.querySelector(selector)
 const $$ = (selector) => [...document.querySelectorAll(selector)]
@@ -47,7 +44,6 @@ const maximum = (game) => game === 0
   ? [1, 2, 3].reduce((sum, round) => sum + gameFormat(round).reduce((roundTotal, criterion) => roundTotal + criterion.max, 0), 0)
   : gameFormat(game).reduce((sum, criterion) => sum + criterion.max, 0)
 const name = (team) => state.names[team] || `Team ${team}`
-const teamIcon = (team) => ['✦', '✧', '◆', '◇', '●', '○', '■', '□', '▲', '△', '▼', '▽', '⬟', '⬢', '⬡', '⬠', '⬣', '⬤', '◈', '◉', '⊙', '⊚', '⊕', '⊗', '⊛', '⌖', '⌘', '✣', '✳', '✴'][(team - 1) % 30]
 const fmtAgo = (at) => {
   if (!at) return '—'
   const seconds = Math.max(0, Math.floor((Date.now() - at) / 1000))
@@ -74,16 +70,6 @@ function total(team) {
   return [1, 2, 3].reduce((sum, game) => sum + (scoreFor(team, game) || 0), 0)
 }
 
-function standings() {
-  return Array.from({ length: state.teams }, (_, index) => index + 1)
-    .map((team) => ({ team, score: activeGame ? scoreFor(team, activeGame) : total(team) }))
-    .sort((a, b) => {
-      if (a.score === null && b.score !== null) return 1
-      if (b.score === null && a.score !== null) return -1
-      return (b.score || 0) - (a.score || 0) || a.team - b.team
-    })
-}
-
 function criteriaValues(item, game) {
   if (!item) return {}
   const detail = item.detail || {}
@@ -101,82 +87,9 @@ function criteriaValues(item, game) {
   return { 'score-awarded': Number(detail.score ?? item.score) }
 }
 
-function renderCriteriaBreakdown(team, game) {
-  const item = key(team, game)
-  if (!item) return '<span class="criterion-pending">Awaiting score</span>'
-  const values = criteriaValues(item, game)
-  return `<div class="criteria-detail" style="--criteria-count:${gameFormat(game).length}">${gameFormat(game).map((criterion) => {
-    const value = Number(values[criterion.id] || 0)
-    return `<span class="criterion-pill"><span>${esc(criterion.label)}</span><b>${value}</b></span>`
-  }).join('')}</div>`
-}
-
-function scoreChips(team) {
-  return [1, 2, 3].map((game) => {
-    const item = key(team, game)
-    return `<span class="score-chip ${item ? 'scored' : 'pending'}">${item ? Number(item.score).toFixed(0) : '–'}</span>`
-  }).join('')
-}
-
+// The projector display lives in display.js; this file drives the coordinator console.
 function drawDisplay() {
-  if (!state) return
-  if (document.body.dataset.view === 'crew') {
-    drawCrew()
-    return
-  }
-
-  $('#team-count').textContent = state.teams
-  $('.tab-count').textContent = maximum(0)
-  $('#scores-in').textContent = `${state.scores.length} / ${state.teams * 3}`
-  $('#score-progress').style.width = `${Math.min(100, state.scores.length / (state.teams * 3) * 100)}%`
-  $('#ranking-banner').classList.toggle('hidden', state.ranked)
-  $('#scores-heading').textContent = activeGame ? `${games[activeGame].toUpperCase()} · MARKS` : 'ROUND SCORES'
-  $('#total-heading').textContent = activeGame ? 'ROUND TOTAL' : 'TOTAL'
-  $('.board-section').classList.toggle('is-round-view', Boolean(activeGame))
-
-  let data = standings()
-  if (!state.ranked) data = data.sort((a, b) => a.team - b.team)
-  const viewKey = `${activeGame}:${state.ranked}`
-  const canCompare = displayHistory && displayHistoryView === viewKey
-  const podium = $('#podium')
-  podium.replaceChildren()
-  if (state.ranked && activeGame === 0) {
-    const leaders = data.filter((item) => item.score !== null).slice(0, 3)
-    const order = [leaders[1], leaders[0], leaders[2]]
-    podium.innerHTML = order.map((item, index) => item ? `<article class="podium-card place-${index === 0 ? 'silver' : index === 1 ? 'gold' : 'bronze'}"><span class="podium-place">${index === 0 ? '02' : index === 1 ? '01' : '03'} <i>${index === 0 ? 'SILVER' : index === 1 ? 'FIRST PLACE' : 'BRONZE'}</i></span><span class="podium-avatar" aria-hidden="true">${teamIcon(item.team)}</span><b>${esc(name(item.team))}</b><strong>${item.score}<small> PTS</small></strong><span class="podium-base"></span></article>` : '').join('')
-  }
-
-  const list = $('#leaderboard')
-  const compact = window.matchMedia('(max-width: 760px)').matches
-  const columns = Math.max(1, Math.min(compact ? 2 : 3, Math.floor(window.innerWidth / (compact ? 180 : 270))))
-  list.style.setProperty('--board-columns', columns)
-  list.style.setProperty('--board-rows', Math.ceil(state.teams / columns))
-  list.innerHTML = data.map((item, index) => {
-    const rank = item.score === null ? '—' : index && item.score === data[index - 1].score ? data[index - 1].rank : index + 1
-    item.rank = rank
-    const previous = canCompare ? displayHistory.get(item.team) : null
-    const motionClass = !canCompare
-      ? ' is-entering'
-      : previous && previous.score !== item.score && item.score !== null
-        ? ' is-score-updated'
-        : previous && previous.rank !== rank
-          ? ' is-rank-changed'
-          : ''
-    const max = maximum(activeGame)
-    const scoreContent = activeGame
-      ? renderCriteriaBreakdown(item.team, activeGame)
-      : `<div class="score-chips">${scoreChips(item.team)}</div>`
-    const revealClass = state.ranked && Number(rank) <= 10 ? ` reveal-rank reveal-${Number(rank)}` : ''
-    return `<article class="team-row${motionClass}${revealClass}" data-team="${item.team}" style="--row-index:${Math.min(index, 12)}"><div class="team-identity"><span class="rank-number ${rank <= 3 && state.ranked ? 'rank-top' : ''}">${state.ranked ? rank : String(item.team).padStart(2, '0')}</span><span class="team-avatar" aria-hidden="true">${teamIcon(item.team)}</span><span><b>${esc(name(item.team))}</b></span></div><div class="team-scores ${activeGame ? 'is-round' : ''}">${scoreContent}<div class="team-progress"><span style="width:${Math.min(100, (item.score || 0) / max * 100)}%"></span></div></div><strong class="team-total ${item.score === null ? 'muted' : ''}">${item.score === null ? '—' : item.score}<small> / ${max}</small></strong></article>`
-  }).join('') || '<p class="empty-state">Waiting for the teams to take the floor.</p>'
-  displayHistory = new Map(data.map((item) => [item.team, { score: item.score, rank: item.rank }]))
-  displayHistoryView = viewKey
-  if (revealTopTen) {
-    list.classList.add('is-ranking-reveal')
-    setTimeout(() => list.classList.remove('is-ranking-reveal'), 2600)
-    revealTopTen = false
-  }
-  $('#updated-at').textContent = state.latest ? fmtAgo(state.latest.at).toUpperCase() : 'JUST NOW'
+  if (state) drawCrew()
 }
 
 function drawCrew() {
@@ -230,6 +143,7 @@ function drawCrew() {
   if (role === 'admin') {
     $('#team-setting').value = state.teams
     $('#rank-toggle').checked = state.ranked
+    drawProjectorControl()
     const roster = state.coordinatorRoster || []
     $('#coordinator-list').innerHTML = roster.map((coordinator) => {
       const assignmentText = coordinator.teams.length ? `${coordinator.teams.length} team${coordinator.teams.length === 1 ? '' : 's'} assigned` : 'No teams assigned'
@@ -262,12 +176,118 @@ function drawCrew() {
   if (role === 'admin') drawFormatEditor()
 }
 
+// ---------- projector control (admin) ----------
+let durationsDirty = false
+const clockText = (ms) => {
+  const seconds = Math.max(0, Math.ceil(ms / 1000))
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+function drawProjectorControl() {
+  const settings = state?.settings
+  if (!settings || !$('#reveal-rounds')) return
+  $$('[data-display-mode]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.displayMode === settings.displayMode)))
+  $('#animation-toggle').checked = settings.animations !== false
+  $('#timer-sound-toggle').checked = settings.timerSound !== false
+  $('#current-round').value = String(settings.currentRound || 0)
+  const championOpen = Boolean(settings.championCue) && settings.ranking
+  $('#clear-champion').classList.toggle('hidden', !championOpen)
+
+  $('#reveal-rounds').innerHTML = [1, 2, 3].map((game) => {
+    const submitted = state.scores.filter((item) => item.game === game).length
+    const revealed = settings.revealedRounds.includes(game)
+    return `<div class="reveal-row ${revealed ? 'is-revealed' : ''}"><span><b>${games[game]}</b><small>${submitted} / ${state.teams} submitted · ${revealed ? 'Revealed on projector' : 'Classified on projector'}</small></span>${revealed
+      ? `<button class="button button-light button-small" type="button" data-hide-round="${game}">Hide</button>`
+      : `<button class="button button-dark button-small" type="button" data-reveal-round="${game}">Reveal</button>`}</div>`
+  }).join('')
+
+  if (!durationsDirty) {
+    $('#timer-durations').innerHTML = [1, 2, 3].map((game) => {
+      const seconds = settings.timerDurations?.[game] ?? 600
+      return `<label class="duration-row"><span>${games[game]}</span><input type="number" min="0" max="120" step="1" data-duration-min="${game}" value="${Math.floor(seconds / 60)}" aria-label="${games[game]} minutes"><i>min</i><input type="number" min="0" max="59" step="1" data-duration-sec="${game}" value="${seconds % 60}" aria-label="${games[game]} seconds"><i>sec</i><button class="button button-dark button-small" type="button" data-timer="start" data-round="${game}">Start</button></label>`
+    }).join('')
+  }
+  drawAdminTimer()
+}
+
+function drawAdminTimer() {
+  const timer = state?.settings?.timer
+  if (!$('#admin-timer-value')) return
+  if (!timer) {
+    $('#admin-timer-label').textContent = 'No timer on the projector'
+    $('#admin-timer-value').textContent = '--:--'
+    return
+  }
+  const remaining = timer.running && timer.endsAt ? Math.max(0, timer.endsAt - (Date.now() + clockOffset)) : timer.remaining
+  $('#admin-timer-label').textContent = `${games[timer.round]} · ${remaining <= 0 ? "Time's up" : timer.running ? 'Running' : 'Paused'}`
+  $('#admin-timer-value').textContent = clockText(remaining)
+}
+
+async function updateProjector(body, message) {
+  try {
+    await api('/api/config', { method: 'PUT', body: JSON.stringify(body) })
+    await refresh()
+    if (message) toast(message)
+  } catch (error) {
+    toast(error.message)
+  }
+}
+
+document.addEventListener('click', async (event) => {
+  const target = event.target.closest('button')
+  if (!target || role !== 'admin' || !state?.settings) return
+  const settings = state.settings
+  if (target.dataset.displayMode) return updateProjector({ displayMode: target.dataset.displayMode }, target.dataset.displayMode === 'ranked' ? 'Projector showing standings' : 'Projector showing live scoreboard')
+  if (target.dataset.revealRound) {
+    const round = Number(target.dataset.revealRound)
+    return updateProjector({ revealRound: round, countdown: $('#reveal-countdown').checked }, `${games[round]} scores revealed`)
+  }
+  if (target.dataset.hideRound) {
+    const round = Number(target.dataset.hideRound)
+    return updateProjector({ revealedRounds: settings.revealedRounds.filter((item) => item !== round) }, `${games[round]} scores hidden`)
+  }
+  if (target.id === 'reveal-all') return updateProjector({ revealedRounds: [1, 2, 3] }, 'All rounds revealed')
+  if (target.id === 'hide-all') return updateProjector({ revealedRounds: [] }, 'All scores hidden on the projector')
+  if (target.id === 'publish-standings') return updateProjector({ ranked: true, displayMode: 'ranked' }, 'Rankings published')
+  if (target.id === 'announce-champion') return updateProjector({ champion: 'announce' }, 'Champion announced on the projector')
+  if (target.id === 'clear-champion') return updateProjector({ champion: 'clear' }, 'Champion screen closed')
+  if (target.id === 'save-durations') {
+    const timerDurations = Object.fromEntries([1, 2, 3].map((game) => [game, Number($(`[data-duration-min="${game}"]`).value || 0) * 60 + Number($(`[data-duration-sec="${game}"]`).value || 0)]))
+    durationsDirty = false
+    return updateProjector({ timerDurations }, 'Round timer durations saved')
+  }
+  if (target.dataset.timer) {
+    const action = target.dataset.timer
+    try {
+      if (action === 'start' && durationsDirty) {
+        const timerDurations = Object.fromEntries([1, 2, 3].map((game) => [game, Number($(`[data-duration-min="${game}"]`).value || 0) * 60 + Number($(`[data-duration-sec="${game}"]`).value || 0)]))
+        await api('/api/config', { method: 'PUT', body: JSON.stringify({ timerDurations }) })
+        durationsDirty = false
+      }
+      await api('/api/timer', { method: 'PUT', body: JSON.stringify({ action, round: Number(target.dataset.round || 0), seconds: Number(target.dataset.seconds || 0) }) })
+      await refresh()
+      toast(action === 'start' ? `${games[target.dataset.round]} timer started` : 'Timer updated')
+    } catch (error) {
+      toast(error.message)
+    }
+  }
+})
+document.addEventListener('input', (event) => {
+  if (event.target.closest?.('#timer-durations')) durationsDirty = true
+})
+document.addEventListener('change', (event) => {
+  if (role !== 'admin') return
+  if (event.target.id === 'animation-toggle') updateProjector({ animations: event.target.checked }, event.target.checked ? 'Animations on' : 'Animations off')
+  if (event.target.id === 'timer-sound-toggle') updateProjector({ timerSound: event.target.checked }, event.target.checked ? 'Countdown music on' : 'Countdown music off')
+  if (event.target.id === 'current-round') updateProjector({ currentRound: Number(event.target.value) }, 'Current round updated')
+})
+setInterval(drawAdminTimer, 1000)
+
 async function refresh() {
   if (document.body.dataset.view === 'crew' && !pin) return false
   try {
-    const wasRanked = state?.ranked
     state = await api('/api/state')
-    if (state.ranked && wasRanked === false) revealTopTen = true
+    clockOffset = Number(state.now || Date.now()) - Date.now()
     drawDisplay()
     if ($('#admin-tools')) $('#admin-tools').classList.toggle('hidden', role !== 'admin')
     return true
@@ -276,13 +296,6 @@ async function refresh() {
     return false
   }
 }
-
-let displayResizeFrame = 0
-window.addEventListener('resize', () => {
-  if (document.body.dataset.view !== 'display') return
-  cancelAnimationFrame(displayResizeFrame)
-  displayResizeFrame = requestAnimationFrame(drawDisplay)
-})
 
 function initStream() {
   const connection = $('#connection')
@@ -645,22 +658,3 @@ setInterval(() => {
   if (state && $('#latest-time') && state.latest) $('#latest-time').textContent = fmtAgo(state.latest.at)
 }, 15000)
 
-const teamMoments = [
-  'Small wins build great teams.',
-  'Quick quiz: which round rewards the sharpest eye?',
-  'Great teams make every point count.',
-  'Take a breath. Trust your teammates. Play on.',
-  'Every score tells part of the story.',
-]
-let momentIndex = 0
-if ($('#moment-copy')) {
-  momentTimer = setInterval(() => {
-    const moment = $('#moment-copy')
-    moment.classList.add('is-changing')
-    setTimeout(() => {
-      momentIndex = (momentIndex + 1) % teamMoments.length
-      moment.textContent = teamMoments[momentIndex]
-      moment.classList.remove('is-changing')
-    }, 280)
-  }, 7000)
-}
